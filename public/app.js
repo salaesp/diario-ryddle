@@ -419,7 +419,7 @@
     const x0 = Math.floor((caja.x0 - pad) * DPR), y0 = Math.floor((caja.y0 - pad) * DPR);
     const w = Math.ceil((caja.x1 - caja.x0 + pad * 2) * DPR), h = Math.ceil((caja.y1 - caja.y0 + pad * 2) * DPR);
     const transf = new DOMMatrix([DPR, 0, 0, DPR, -x0, -y0]);
-    const c = entintar(w, h, transf, (ctx) => trazoPluma(ctx, t.pts, TINTA_USUARIO), { aspereza: 0.8, acumulada: 0, corrido: 0.5 });
+    const c = entintar(w, h, transf, (ctx) => trazoPluma(ctx, t.pts, TINTA_USUARIO), { pulso: 0.6, presion: 0.6, seco: 0.6, aspereza: 0.8 });
     ctxSeca.save();
     ctxSeca.setTransform(1, 0, 0, 1, 0, 0);
     ctxSeca.drawImage(c, x0, y0);

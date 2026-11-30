@@ -234,13 +234,21 @@
     return a;
   }
 
-  // Tinta de verdad sobre papel. `pintar(ctx)` dibuja el trazo o el texto; su
-  // opacidad se interpreta como cantidad de tinta. Sobre eso:
-  //  - el papel absorbe de forma despareja: bordes irregulares y grano
-  //  - la tinta se acumula en el contorno al secarse (más oscuro en el borde)
-  //  - un corrido muy leve que sigue las fibras del papel
-  // Todo en JS y solo en el recuadro con tinta. Devuelve un canvas w x h.
-  function entintar(w, h, transform, pintar, { aspereza = 0.7, acumulada = 0, corrido = 0.5 } = {}) {
+  function suave(a, b, x) {
+    const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  }
+
+  // Escritura con pluma de verdad. `pintar(ctx)` dibuja el texto o el trazo; su
+  // opacidad es la cantidad de tinta. Sobre eso se simula una mano real:
+  //  - pulso: el trazo se deforma apenas, con un temblor ondulado
+  //  - presión: el grosor cambia a lo largo del trazo (se engrosa y se afina)
+  //  - los perfiles finos llevan menos tinta que los gruesos
+  //  - pluma seca: donde queda poca tinta, el trazo se raya y asoma el papel
+  //  - bordes irregulares donde el papel absorbe de forma despareja
+  // Todo en JS (sin ctx.filter, para que ande igual en Safari) y solo en el
+  // recuadro con tinta. Devuelve un canvas w x h.
+  function entintar(w, h, transform, pintar, { pulso = 1, presion = 1, seco = 1, aspereza = 1 } = {}) {
     const dpr = transform.a || 1;
     const salida = document.createElement("canvas");
     salida.width = w; salida.height = h;
@@ -249,7 +257,6 @@
     pintar(ctx);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
 
-    // Recuadro con tinta (+ margen para el corrido)
     const todo = ctx.getImageData(0, 0, w, h).data;
     let x0 = w, y0 = h, x1 = -1, y1 = -1;
     for (let p = 0, i = 3; i < todo.length; i += 4, p++) {
@@ -259,62 +266,73 @@
       if (y < y0) y0 = y; if (y > y1) y1 = y;
     }
     if (x1 < 0) return salida;
-    const m = Math.ceil(4 * dpr);
+    const m = Math.ceil(5 * dpr);
     x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m);
     x1 = Math.min(w - 1, x1 + m); y1 = Math.min(h - 1, y1 + m);
-    const rw = x1 - x0 + 1, rh = y1 - y0 + 1;
+    const rw = x1 - x0 + 1, rh = y1 - y0 + 1, n = rw * rh;
     const img = ctx.getImageData(x0, y0, rw, rh);
     const d = img.data;
-    const n = rw * rh;
 
-    // Cantidad de tinta original y color de cada píxel
     const tinta = new Float32Array(n);
-    for (let k = 0; k < n; k++) tinta[k] = d[k * 4 + 3] / 255;
-    // Color de referencia (el más cargado), para pintar el corrido fuera del trazo
     let cr = 34, cg = 22, cb = 12, mejor = 0;
-    for (let k = 0; k < n; k++) if (tinta[k] > mejor) { mejor = tinta[k]; cr = d[k * 4]; cg = d[k * 4 + 1]; cb = d[k * 4 + 2]; }
-
-    // 1. El papel absorbe de forma despareja: el borde del trazo se vuelve irregular
-    const forma = new Float32Array(n);
-    const celda = 1.4 * dpr;
     for (let k = 0; k < n; k++) {
-      const t = tinta[k];
-      if (!t) continue;
-      const x = (k % rw) + x0, y = ((k / rw) | 0) + y0;
-      const ruidoBorde = 0.65 * ruido(x, y, celda) + 0.35 * hash(x, y) - 0.5;
-      // Solo afecta donde la tinta es parcial (los bordes antialias)
-      const borde = 1 - Math.abs(t - 0.5) * 2;
-      forma[k] = Math.max(0, Math.min(1, t + ruidoBorde * 0.9 * aspereza * Math.max(borde, 0.15)));
+      const a = d[k * 4 + 3] / 255;
+      tinta[k] = a;
+      if (a > mejor) { mejor = a; cr = d[k * 4]; cg = d[k * 4 + 1]; cb = d[k * 4 + 2]; }
     }
-    // Presencia de trazo (0 o 1, suavizado): sirve para saber qué es interior
-    const presencia = new Float32Array(n);
-    for (let k = 0; k < n; k++) presencia[k] = forma[k] > 0.08 ? 1 : 0;
 
-    // 2. Borde de secado: el interior profundo (lejos del borde) queda más claro
-    const cerca = desenfocar(presencia, rw, rh, 1.3 * dpr, 2);
-    // 3. Corrido: lo que se escapa del trazo, siguiendo fibras horizontales
-    const halo = desenfocar(presencia, rw, rh, 1.1 * dpr, 2);
+    // 1. Pulso: se lee cada píxel desde un punto apenas desplazado (ruido suave)
+    const amp = 0.9 * dpr * pulso, escalaPulso = 9 * dpr;
+    const forma = new Float32Array(n);
+    for (let k = 0; k < n; k++) {
+      const x = k % rw, y = (k / rw) | 0;
+      const gx = x + x0, gy = y + y0;
+      const sx = x + (ruido(gx, gy, escalaPulso) - 0.5) * 2 * amp;
+      const sy = y + (ruido(gx + 7777, gy + 3333, escalaPulso) - 0.5) * 2 * amp;
+      const ix = Math.floor(sx), iy = Math.floor(sy), fx = sx - ix, fy = sy - iy;
+      if (ix < 0 || iy < 0 || ix >= rw - 1 || iy >= rh - 1) continue;
+      const i0 = iy * rw + ix;
+      forma[k] = tinta[i0] * (1 - fx) * (1 - fy) + tinta[i0 + 1] * fx * (1 - fy) +
+                 tinta[i0 + rw] * (1 - fx) * fy + tinta[i0 + rw + 1] * fx * fy;
+    }
+
+    // Presencia del trazo (sin importar cuánta tinta tiene) y nivel de tinta local
+    const presente = new Float32Array(n);
+    for (let k = 0; k < n; k++) presente[k] = forma[k] > 0.02 ? Math.min(1, forma[k] / 0.85) : 0;
+    const suavizado = desenfocar(presente, rw, rh, 0.6 * dpr, 2);
+    const nivel = desenfocar(forma, rw, rh, 3 * dpr, 2);
+    const cubre = desenfocar(presente, rw, rh, 3 * dpr, 2);
+
+    // 2. Presión: el umbral del borde cambia de a poco, así el trazo engorda y afina
+    const nuevo = new Float32Array(n);
+    for (let k = 0; k < n; k++) {
+      const gx = (k % rw) + x0, gy = ((k / rw) | 0) + y0;
+      const umbral = 0.5 + (ruido(gx, gy, 18 * dpr) - 0.5) * 0.36 * presion;
+      const borde = (ruido(gx + 911, gy, 1.3 * dpr) - 0.5) * 0.22 * aspereza +
+                    (hash(gx, gy) - 0.5) * 0.08 * aspereza;
+      nuevo[k] = suave(umbral - 0.12, umbral + 0.12, suavizado[k] + borde);
+    }
+    // Grosor local: en los perfiles finos queda menos tinta
+    const grosor = desenfocar(nuevo, rw, rh, 2.4 * dpr, 2);
 
     for (let k = 0; k < n; k++) {
       const j = k * 4;
-      const x = (k % rw) + x0, y = ((k / rw) | 0) + y0;
-      const fibra = 0.55 + 0.9 * ruido(x * 0.35, y * 3, 2.2 * dpr); // fibras alargadas
-      // Flujo de tinta: variaciones suaves y anchas, no puntitos
-      const grano = 0.9 + 0.1 * ruido(x, y, 7 * dpr);
-      let a;
-      if (presencia[k]) {
-        // Dentro del trazo: más tinta cerca del borde, algo menos en el centro
-        const profundo = Math.max(0, Math.min(1, (cerca[k] - 0.75) / 0.25));
-        const anillo = 1 - 0.1 * acumulada * profundo;
-        a = forma[k] * anillo * grano;
-        // El borde mismo, apenas más cargado
-        a = Math.min(1, a * (1 + 0.06 * acumulada * (1 - profundo)));
-      } else {
-        // Fuera del trazo: un velo tenue que sigue las fibras
-        a = Math.min(0.12, halo[k] * 0.3 * corrido * fibra) * (halo[k] > 0.05 ? 1 : 0);
-        d[j] = cr; d[j + 1] = cg; d[j + 2] = cb;
-      }
-      d[j + 3] = Math.round(a * 255);
+      const f = nuevo[k];
+      if (f <= 0.002) { d[j + 3] = 0; continue; }
+      const gx = (k % rw) + x0, gy = ((k / rw) | 0) + y0;
+      // Cuánta tinta hay acá (el gasto de la pluma a lo largo de la palabra)
+      const carga = cubre[k] > 0.01 ? Math.min(1, nivel[k] / cubre[k] / 0.9) : 1;
+      // Perfiles finos más claros, trazos gruesos más cargados
+      const densidad = 0.55 + 0.45 * suave(0.25, 0.7, grosor[k]);
+      // Flujo de tinta: variaciones suaves y anchas
+      const flujo = 0.84 + 0.16 * ruido(gx, gy, 5 * dpr);
+      // 3. Pluma seca: con poca tinta, el trazo se raya (rayas alargadas)
+      const sequedad = suave(0.92, 0.6, carga) * seco;
+      const raya = suave(0.4, 0.7, 0.75 * ruido(gx * 0.3, gy * 2.2, 1.4 * dpr) + 0.25 * hash(gx, gy));
+      const seca = 1 - sequedad * 0.85 * raya;
+      const a = f * Math.min(1, 0.25 + carga * 0.8) * densidad * flujo * seca * 0.95;
+      d[j] = cr; d[j + 1] = cg; d[j + 2] = cb;
+      d[j + 3] = Math.round(Math.max(0, Math.min(1, a)) * 255);
     }
     ctx.putImageData(img, x0, y0);
     return salida;
@@ -372,7 +390,8 @@
       ctx.globalAlpha = 0.9 + azar() * 0.08;
       ctx.fillText(pal, 0, 0);
       // La tinta se gasta hacia el final de la palabra: se le quita opacidad con un degradé
-      const gasto = 0.12 + azar() * 0.16;
+      // A veces la pluma llega casi seca al final de la palabra
+      const gasto = azar() < 0.3 ? 0.35 + azar() * 0.25 : 0.1 + azar() * 0.15;
       ctx.globalCompositeOperation = "destination-out";
       const g = ctx.createLinearGradient(0, 0, ancho, 0);
       g.addColorStop(0, "rgba(0,0,0,0)");
