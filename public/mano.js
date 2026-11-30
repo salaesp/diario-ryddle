@@ -240,7 +240,7 @@
   //  - la tinta se acumula en el contorno al secarse (más oscuro en el borde)
   //  - un corrido muy leve que sigue las fibras del papel
   // Todo en JS y solo en el recuadro con tinta. Devuelve un canvas w x h.
-  function entintar(w, h, transform, pintar, { aspereza = 1, acumulada = 1, corrido = 1 } = {}) {
+  function entintar(w, h, transform, pintar, { aspereza = 0.7, acumulada = 0, corrido = 0.5 } = {}) {
     const dpr = transform.a || 1;
     const salida = document.createElement("canvas");
     salida.width = w; salida.height = h;
@@ -293,13 +293,14 @@
     // 2. Borde de secado: el interior profundo (lejos del borde) queda más claro
     const cerca = desenfocar(presencia, rw, rh, 1.3 * dpr, 2);
     // 3. Corrido: lo que se escapa del trazo, siguiendo fibras horizontales
-    const halo = desenfocar(presencia, rw, rh, 2.2 * dpr, 2);
+    const halo = desenfocar(presencia, rw, rh, 1.1 * dpr, 2);
 
     for (let k = 0; k < n; k++) {
       const j = k * 4;
       const x = (k % rw) + x0, y = ((k / rw) | 0) + y0;
       const fibra = 0.55 + 0.9 * ruido(x * 0.35, y * 3, 2.2 * dpr); // fibras alargadas
-      const grano = 0.86 + 0.14 * (0.6 * ruido(x, y, 3 * dpr) + 0.4 * hash(x + 3, y + 7));
+      // Flujo de tinta: variaciones suaves y anchas, no puntitos
+      const grano = 0.9 + 0.1 * ruido(x, y, 7 * dpr);
       let a;
       if (presencia[k]) {
         // Dentro del trazo: más tinta cerca del borde, algo menos en el centro
@@ -310,7 +311,7 @@
         a = Math.min(1, a * (1 + 0.06 * acumulada * (1 - profundo)));
       } else {
         // Fuera del trazo: un velo tenue que sigue las fibras
-        a = Math.min(0.22, halo[k] * 0.45 * corrido * fibra) * (halo[k] > 0.02 ? 1 : 0);
+        a = Math.min(0.12, halo[k] * 0.3 * corrido * fibra) * (halo[k] > 0.05 ? 1 : 0);
         d[j] = cr; d[j + 1] = cg; d[j + 2] = cb;
       }
       d[j + 3] = Math.round(a * 255);
@@ -341,10 +342,11 @@
     return [x - tam * 0.3, y - tam * 0.65];
   }
 
-  // Escribe un renglón como a mano: cada letra con su leve desvío de posición,
-  // giro y tamaño, y la tinta que se gasta a lo largo de cada palabra (la pluma
-  // se moja al empezar y se va secando). Cada tanto una letra sale cargada: más
-  // oscura, un poco más gruesa y con un charquito donde la pluma se detuvo.
+  // Escribe un renglón como a mano. Cada palabra se dibuja entera (así se
+  // conservan las uniones de la cursiva) con su propio leve desvío de línea de
+  // base e inclinación; la tinta se gasta a lo largo de la palabra (la pluma se
+  // moja al empezar y se va secando) y cada tanto una letra sale cargada, con
+  // la tinta juntándose en la parte de abajo del trazo.
   function escribirRenglon(ctx, texto, x, y, fs, fuente, color, giro = 0, semilla = 1) {
     let r = semilla * 9973;
     const azar = () => { r = (r * 1664525 + 1013904223) >>> 0; return r / 4294967296; };
@@ -354,60 +356,58 @@
     const css = fuente(fs);
     ctx.font = css;
     ctx.fillStyle = color;
-    ctx.strokeStyle = color;
-    ctx.lineJoin = "round";
-    let tinta = 0.95 + azar() * 0.05;
-    let deriva = 0; // la línea de base sube y baja de a poco
-    let desdeUltimaCarga = 0;
-    for (let i = 0; i < texto.length; i++) {
-      const ch = texto[i];
-      // Posición según el texto previo, así se respeta el kerning de la fuente
-      const px = ctx.measureText(texto.slice(0, i)).width;
-      if (ch === " ") {
-        tinta = 0.9 + azar() * 0.1; // nueva palabra: la pluma vuelve al tintero
-        continue;
-      }
-      deriva += (azar() - 0.5) * fs * 0.012;
-      deriva *= 0.9;
-      const dx = (azar() - 0.5) * fs * 0.025;
-      const dy = deriva + (azar() - 0.5) * fs * 0.02;
-      const esc = 1 + (azar() - 0.5) * 0.05;
-      const rot = (azar() - 0.5) * 0.05;
-      // ¿Esta letra sale cargada? Más probable al empezar una palabra (pluma recién mojada)
-      desdeUltimaCarga++;
-      const inicioPalabra = i === 0 || texto[i - 1] === " ";
-      const cargada = /\p{L}/u.test(ch) && desdeUltimaCarga > 8 && azar() < (inicioPalabra ? 0.09 : 0.045);
+    let deriva = 0;
+    let desdeUltimaCarga = 3;
+    const palabras = texto.split(/( +)/);
+    let cursor = 0;
+    for (const pal of palabras) {
+      if (!pal.trim()) { cursor += ctx.measureText(pal).width; continue; }
+      const ancho = ctx.measureText(pal).width;
+      deriva = deriva * 0.6 + (azar() - 0.5) * fs * 0.05;
+      const inclinacion = (azar() - 0.5) * 0.018;
       ctx.save();
-      ctx.translate(px + dx, dy);
-      ctx.rotate(rot);
-      ctx.scale(esc, esc);
-      if (cargada) {
+      ctx.translate(cursor, deriva);
+      ctx.rotate(inclinacion);
+      // La palabra con la pluma bien cargada
+      ctx.globalAlpha = 0.9 + azar() * 0.08;
+      ctx.fillText(pal, 0, 0);
+      // La tinta se gasta hacia el final de la palabra: se le quita opacidad con un degradé
+      const gasto = 0.12 + azar() * 0.16;
+      ctx.globalCompositeOperation = "destination-out";
+      const g = ctx.createLinearGradient(0, 0, ancho, 0);
+      g.addColorStop(0, "rgba(0,0,0,0)");
+      g.addColorStop(0.35, `rgba(0,0,0,${gasto * 0.25})`);
+      g.addColorStop(1, `rgba(0,0,0,${gasto})`);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = g;
+      ctx.fillRect(-fs * 0.1, -fs * 1.2, ancho + fs * 0.4, fs * 1.8);
+      ctx.globalCompositeOperation = "source-over";
+      ctx.fillStyle = color;
+      // ¿Alguna letra cargada? Más probable al empezar la palabra
+      desdeUltimaCarga++;
+      if (desdeUltimaCarga > 3 && azar() < 0.22) {
         desdeUltimaCarga = 0;
-        // Recién mojada: la letra entera con más tinta
-        ctx.globalAlpha = 0.97;
-        ctx.fillText(ch, 0, 0);
-        // La tinta baja y se junta en la parte de abajo del trazo: se vuelve a
-        // pasar la letra recortada a esa zona, en anillos cada vez más chicos
-        const p = puntoDeTinta(ch, css, azar);
-        if (p) {
-          for (const [radio, alfa] of [[0.22, 0.35], [0.14, 0.45], [0.08, 0.6]]) {
-            ctx.save();
-            ctx.beginPath();
-            ctx.ellipse(p[0], p[1], fs * radio * 1.3, fs * radio, 0, 0, Math.PI * 2);
-            ctx.clip();
-            ctx.globalAlpha = alfa;
-            ctx.fillText(ch, 0, 0);
-            ctx.restore();
+        const letras = [...pal];
+        const idx = azar() < 0.6 ? 0 : Math.floor(azar() * letras.length);
+        const ch = letras[idx];
+        if (/\p{L}/u.test(ch)) {
+          const px = ctx.measureText(letras.slice(0, idx).join("")).width;
+          const p = puntoDeTinta(ch, css, azar);
+          if (p) {
+            for (const [radio, alfa] of [[0.24, 0.35], [0.15, 0.5], [0.08, 0.65]]) {
+              ctx.save();
+              ctx.beginPath();
+              ctx.ellipse(px + p[0], p[1], fs * radio * 1.3, fs * radio, 0, 0, Math.PI * 2);
+              ctx.clip();
+              ctx.globalAlpha = alfa;
+              ctx.fillText(pal, 0, 0); // la palabra entera, recortada: respeta las uniones
+              ctx.restore();
+            }
           }
         }
-        tinta = Math.min(0.95, tinta + 0.1);
-      } else {
-        // Letras normales: nunca del todo opacas, así hay lugar para la tinta acumulada
-        ctx.globalAlpha = Math.max(0.5, tinta) * 0.86;
-        ctx.fillText(ch, 0, 0);
       }
       ctx.restore();
-      tinta -= 0.035 + azar() * 0.03;
+      cursor += ancho;
     }
     ctx.restore();
   }

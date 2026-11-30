@@ -15,7 +15,7 @@
   const TINTA_DESTENIDA = "rgba(60, 45, 35, 0.45)";
   // La letra de Tom: una sola fuente, la que está guardada en el KV del diario
   // (no va al repo). Mientras carga, o si no hay, se usa una cursiva del sistema.
-  const LETRA_TOM = { css: '"Letra de Tom", "Snell Roundhand", "Apple Chancery", cursive', escala: 1.25 };
+  const LETRA_TOM = { css: '"Letra de Tom", "Snell Roundhand", "Apple Chancery", cursive', escala: 1.3 };
   const PACIENCIA_MS = 120000; // como ORACLE_PATIENCE en riddle
 
   const guardado = leerLocal("diario.opciones", {});
@@ -113,7 +113,7 @@
     return letraCargada;
   }
 
-  function tamFuente() { return Math.max(28, Math.min(56, W / 17)) * fuente().escala; }
+  function tamFuente() { return Math.max(32, Math.min(72, W / 15)) * fuente().escala; }
   function velocidadPluma() { return (W / 1000) * 0.9 * opciones.velocidad; } // px por ms
 
   // Fuente CSS completa para un tamaño (algunas son itálicas)
@@ -419,7 +419,7 @@
     const x0 = Math.floor((caja.x0 - pad) * DPR), y0 = Math.floor((caja.y0 - pad) * DPR);
     const w = Math.ceil((caja.x1 - caja.x0 + pad * 2) * DPR), h = Math.ceil((caja.y1 - caja.y0 + pad * 2) * DPR);
     const transf = new DOMMatrix([DPR, 0, 0, DPR, -x0, -y0]);
-    const c = entintar(w, h, transf, (ctx) => trazoPluma(ctx, t.pts, TINTA_USUARIO), { aspereza: 1.2, acumulada: 0.9, corrido: 1 });
+    const c = entintar(w, h, transf, (ctx) => trazoPluma(ctx, t.pts, TINTA_USUARIO), { aspereza: 0.8, acumulada: 0, corrido: 0.5 });
     ctxSeca.save();
     ctxSeca.setTransform(1, 0, 0, 1, 0, 0);
     ctxSeca.drawImage(c, x0, y0);
