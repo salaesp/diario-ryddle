@@ -163,10 +163,9 @@ export default {
         return json({ error: "clave" }, 401);
       }
       if (url.pathname === "/api/estado" && request.method === "GET") {
-        const estado = await leerEstado(env);
         const { keys } = await env.DIARIO.list({ prefix: "fuente", limit: 1 });
         const fuente = keys.some((k) => k.name === "fuente");
-        return json({ ok: true, paginas: estado.entradas.length, proveedor: proveedor(env), memoria: memoriaActiva(env), fuente, acto: calcularActo(estado.historia || {}), nombreActo: ACTOS[calcularActo(estado.historia || {})].nombre, revelado: !!estado.historia?.revelado });
+        return json({ ok: true, proveedor: proveedor(env), memoria: memoriaActiva(env), fuente });
       }
       // Fuente propia: vive en el KV (no en el repo), detrás de la clave del diario
       if (url.pathname === "/api/fuente" && request.method === "GET") {
@@ -176,21 +175,6 @@ export default {
       }
       if (url.pathname === "/api/pagina" && request.method === "POST") {
         return await pagina(request, env, ctx);
-      }
-      // Registro de charlas para revisar (no se borra al olvidar)
-      if (url.pathname === "/api/registro" && request.method === "GET") {
-        const registro = (await env.DIARIO.get("registro", "json")) || [];
-        if (url.searchParams.get("formato") === "json") return json(registro);
-        const texto = registro.map((r) => [
-          `=== ${fechaLegible(env, r.id)} · acto ${r.acto}${r.evento ? " · " + r.evento : ""}`,
-          `ESCRIBISTE: ${r.transcripcion || "(sin transcripción)"}`,
-          `MODELO (crudo): ${(r.crudo || "").trim()}`,
-          `SE MOSTRÓ: ${r.mostrado || "(nada)"}`,
-          "",
-        ].join("\n")).join("\n");
-        return new Response(texto || "(el registro está vacío)", {
-          headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
-        });
       }
       if (url.pathname === "/api/olvidar" && request.method === "POST") {
         await olvidar(env);
@@ -222,19 +206,16 @@ function memoriaActiva(env) {
   return !["off", "0", "no", "false"].includes(String(env.MEMORY || "").toLowerCase());
 }
 
-async function leerEstado(env) {
-  const estado = await env.DIARIO.get("estado", "json");
-  return estado && Array.isArray(estado.entradas) ? estado : { entradas: [] };
-}
-
-async function guardarEstado(env, estado) {
-  await env.DIARIO.put("estado", JSON.stringify(estado));
-}
-
+// Borra lo que quedó en el KV de cuando la memoria era compartida
 async function olvidar(env) {
-  const estado = await leerEstado(env);
-  await Promise.all(estado.entradas.map((e) => env.DIARIO.delete(`trazos:${e.id}`)));
-  await env.DIARIO.delete("estado");
+  let cursor;
+  do {
+    const lista = await env.DIARIO.list({ cursor });
+    await Promise.all(lista.keys
+      .filter((k) => k.name === "estado" || k.name === "registro" || k.name.startsWith("trazos:"))
+      .map((k) => env.DIARIO.delete(k.name)));
+    cursor = lista.list_complete ? undefined : lista.cursor;
+  } while (cursor);
 }
 
 function fechaLegible(env, ms) {
@@ -262,11 +243,19 @@ async function pagina(request, env, ctx) {
   if (!/^data:image\/(png|jpeg);base64,/.test(imagen) || imagen.length > MAX_IMAGEN) {
     return json({ error: "imagen inválida" }, 400);
   }
-  const trazos = Array.isArray(body.trazos) ? body.trazos : null;
   const conMemoria = memoriaActiva(env);
 
-  const estado = conMemoria ? await leerEstado(env) : { entradas: [] };
-  const recientes = estado.entradas.slice(-CATALOGO).reverse(); // nuevas primero
+  // La memoria vive en el dispositivo (IndexedDB): llega con cada página y el
+  // Worker no guarda nada. Así cada dispositivo tiene su propio diario.
+  const m = conMemoria && body.memoria && typeof body.memoria === "object" ? body.memoria : {};
+  const entradas = (Array.isArray(m.entradas) ? m.entradas : []).slice(-CATALOGO).map((e) => ({
+    id: Number(e?.id) || 0,
+    transcripcion: String(e?.transcripcion || "").slice(0, 600),
+    respuesta: String(e?.respuesta || "").slice(0, 1200),
+  }));
+  const paginas = Math.max(entradas.length, Math.floor(Number(m.paginas) || 0));
+  const estado = { entradas };
+  const recientes = entradas.slice().reverse(); // nuevas primero
 
   // El catálogo va en las instrucciones, como memoria privada: si va junto a la
   // página, los modelos chicos lo copian en la respuesta.
@@ -286,14 +275,18 @@ async function pagina(request, env, ctx) {
     { role: "assistant", content: e.respuesta },
   ]);
   // La historia: en qué acto estamos y qué busca Tom ahora
-  const historia = estado.historia || { acto: 1, revelado: false, desde: 0 };
-  if (historia.desde === undefined) historia.desde = estado.entradas.length;
+  const h = m.historia && typeof m.historia === "object" ? m.historia : {};
+  const historia = {
+    acto: Math.min(5, Math.max(1, Math.floor(Number(h.acto) || 1))),
+    desde: Number.isFinite(Number(h.desde)) ? Math.max(0, Math.floor(Number(h.desde))) : paginas,
+    revelado: !!h.revelado,
+  };
   const acto = calcularActo(historia);
   // La última página que escribió esta persona sirve para saber si pidió la revelación:
   // como todavía no se transcribió, se usa la anterior más el permiso por páginas
   const ultimaTranscripcion = estado.entradas.at(-1)?.transcripcion || "";
-  const revelarPermitido = puedeRevelarYa(historia, estado.entradas.length + 1, ultimaTranscripcion) ||
-    puedeRevelarYa(historia, estado.entradas.length + 1, "quiero saber");
+  const revelarPermitido = puedeRevelarYa(historia, paginas + 1, ultimaTranscripcion) ||
+    puedeRevelarYa(historia, paginas + 1, "quiero saber");
   let trama = "";
   if (conMemoria) {
     const a = ACTOS[acto];
@@ -341,7 +334,7 @@ async function pagina(request, env, ctx) {
 
       const { transcripcion, mostrar, revelacion } = interpretar(crudo);
       let pagina = null;
-      const puedeRevelar = conMemoria && puedeRevelarYa(historia, estado.entradas.length + 1, transcripcion);
+      const puedeRevelar = conMemoria && puedeRevelarYa(historia, paginas + 1, transcripcion);
       if (revelacion && puedeRevelar) {
         await enviar({ t: "revelacion", desde: "TOM MARVOLO RIDDLE", hacia: "I AM LORD VOLDEMORT" });
         historia.revelado = true;
@@ -357,7 +350,6 @@ async function pagina(request, env, ctx) {
             fecha: fechaCorta(env, elegida.id),
             transcripcion: elegida.transcripcion,
             respuesta: elegida.respuesta,
-            trazos: await env.DIARIO.get(`trazos:${elegida.id}`, "json"),
           };
           await enviar({ t: "mostrar", pagina });
         } else {
@@ -369,31 +361,24 @@ async function pagina(request, env, ctx) {
         await enviar({ t: "error", mensaje: "El espíritu leyó tus palabras pero no dijo nada. Escribe otra vez." });
       }
 
-      // El diario recuerda el turno (como riddle: solo si salió bien)
+      // El diario recuerda el turno (como riddle: solo si salió bien): se le
+      // devuelve al navegador lo que tiene que guardar
       if (conMemoria && !fallo) {
-        const id = Date.now();
-        estado.entradas.push({
-          id,
+        const entrada = {
+          id: Date.now(),
           transcripcion,
           respuesta: pagina ? `(le mostraste la página del ${pagina.fecha})` : revelacion && historia.revelado && !respuestaTotal ? "(le revelaste que Tom Marvolo Riddle es I am Lord Voldemort)" : respuestaTotal,
-        });
-        if (trazos) await env.DIARIO.put(`trazos:${id}`, JSON.stringify(trazos));
-        while (estado.entradas.length > MAX_ENTRADAS) {
-          const vieja = estado.entradas.shift();
-          await env.DIARIO.delete(`trazos:${vieja.id}`);
-        }
-        // La historia avanza
-        avanzarHistoria(historia, estado.entradas.length, transcripcion, estado.entradas);
-        estado.historia = historia;
-        await guardarEstado(env, estado);
+        };
+        avanzarHistoria(historia, paginas + 1, transcripcion, { length: paginas + 1 });
+        await enviar({ t: "memoria", entrada, historia: { ...historia, nombreActo: ACTOS[calcularActo(historia)].nombre } });
       }
-      await registrar(env, {
-        id: Date.now(), acto, transcripcion: interpretar(crudo).transcripcion, crudo,
-        mostrado: respuestaTotal, evento: historia.revelado && interpretar(crudo).revelacion ? "revelación" : (fallo ? "falló" : ""),
-      });
+      await enviar({ t: "registro", entrada: {
+        id: Date.now(), acto, transcripcion, crudo, mostrado: respuestaTotal,
+        evento: historia.revelado && revelacion ? "revelación" : (fallo ? "falló" : ""),
+      } });
     } catch (err) {
       console.error("oráculo:", err);
-      await registrar(env, { id: Date.now(), acto, transcripcion: "", crudo, mostrado: "", evento: "error: " + String(err?.message || err).slice(0, 200) });
+      await enviar({ t: "registro", entrada: { id: Date.now(), acto, transcripcion: "", crudo, mostrado: "", evento: "error: " + String(err?.message || err).slice(0, 200) } });
       await enviar({ t: "error", mensaje: excusa(err) });
     } finally {
       await enviar({ t: "fin" });
@@ -491,17 +476,6 @@ const FUGA = new RegExp([
 ].join("|"), "i");
 // Oraciones que describen la página en vez de responder: se saltean
 const DESCRIPCION = /(la imagen|esta imagen|en la imagen|la página muestra|un saludo elegante|el texto dice|está escrito|la letra (es|está|parece)|tu letra|caligraf[ií]a|dif[ií]cil de (leer|entender)|cuesta leer|puedo (entender|leer|descifrar)|logro (leer|entender)|alcanzo a leer|(se )?intenta(s)? decir|quieres decir|creo que (dice|dices|escribiste|pregunta)|parece (que )?(dice|decir|escribiste)|escribiste|has escrito|me preguntas? ["“«]|preguntas ["“«])/i;
-
-async function registrar(env, entrada) {
-  try {
-    const registro = (await env.DIARIO.get("registro", "json")) || [];
-    registro.push(entrada);
-    while (registro.length > 500) registro.shift();
-    await env.DIARIO.put("registro", JSON.stringify(registro));
-  } catch (e) {
-    console.error("no se pudo registrar", e);
-  }
-}
 
 function interpretar(crudo) {
   let texto = String(crudo || "").trim();

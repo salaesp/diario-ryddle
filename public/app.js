@@ -542,8 +542,21 @@
     const imagen = imagenDe(lista, caja);
     const normal = trazosNormalizados(lista);
 
+    // La memoria de este dispositivo viaja con la página (el servidor no guarda nada)
+    let memoria = null;
+    try {
+      const todas = await Memoria.paginas();
+      memoria = {
+        entradas: todas.slice(-40).map(({ id, transcripcion, respuesta }) => ({ id, transcripcion, respuesta })),
+        paginas: todas.length,
+        historia: await Memoria.historia(),
+      };
+    } catch (e) {
+      console.warn("no se pudo leer la memoria local", e);
+    }
+
     // Se pregunta YA: el modelo trabaja mientras el diario bebe la tinta
-    const eventos = pedirRespuesta({ imagen, trazos: normal });
+    const eventos = pedirRespuesta({ imagen, memoria });
     await beberPagina();
     redibujarTinta();
     if (miTurno !== turno) return;
@@ -556,15 +569,24 @@
         if (ev.t === "tinta") {
           gotaLatiendo(false);
           await resp.agregar(ev.texto);
+        } else if (ev.t === "memoria") {
+          // Lo que el diario recuerda de esta página, guardado en el dispositivo
+          Memoria.guardarPagina(ev.entrada, normal).catch((e) => console.warn("no se pudo guardar la página", e));
+          Memoria.guardarHistoria(ev.historia).catch(() => {});
+        } else if (ev.t === "registro") {
+          Memoria.registrar(ev.entrada).catch(() => {});
         } else if (ev.t === "revelacion") {
           gotaLatiendo(false);
           await resp.terminada();
           if (miTurno === turno) revelar(ev.desde, ev.hacia);
+          await consumirResto(eventos);
           return;
         } else if (ev.t === "mostrar") {
           gotaLatiendo(false);
           await resp.terminada();
+          ev.pagina.trazos = await Memoria.trazos(ev.pagina.id).catch(() => null);
           if (miTurno === turno) conjurar(ev.pagina);
+          await consumirResto(eventos);
           return;
         } else if (ev.t === "error") {
           gotaLatiendo(false);
@@ -584,6 +606,20 @@
     if (miTurno !== turno) return;
     if (!resp.vacia()) quedarYDisolver(resp.largo());
     else estado = "escribiendo";
+  }
+
+  // Después de una revelación o un recuerdo, igual hay que guardar lo que llegue
+  async function consumirResto(eventos) {
+    try {
+      for await (const ev of eventos) {
+        if (ev.t === "memoria") {
+          await Memoria.guardarPagina(ev.entrada, null).catch(() => {});
+          await Memoria.guardarHistoria(ev.historia).catch(() => {});
+        } else if (ev.t === "registro") {
+          await Memoria.registrar(ev.entrada).catch(() => {});
+        }
+      }
+    } catch { /* la conexión se cortó: no hay más que guardar */ }
   }
 
   function gotaLatiendo(si) {
@@ -1070,12 +1106,14 @@
   $("cinta").addEventListener("click", (e) => {
     e.stopPropagation();
     // En qué capítulo de la historia va el diario
-    api("/api/estado").then((est) => {
-      if (!est || !est.acto) return;
-      $("op-capitulo").textContent = `Capítulo ${ORDINALES[est.acto] || est.acto}`;
-      $("op-historia").textContent = est.revelado
+    Promise.all([Memoria.historia(), Memoria.paginas()]).then(([h, todas]) => {
+      const acto = h?.acto || 1;
+      const nombre = h?.nombreActo || "Primer contacto";
+      const n = todas.length;
+      $("op-capitulo").textContent = `Capítulo ${ORDINALES[acto] || acto}`;
+      $("op-historia").textContent = h?.revelado
         ? "La historia ya llegó a su revelación."
-        : `La historia va por "${est.nombreActo}", después de ${est.paginas} ${est.paginas === 1 ? "página" : "páginas"}.`;
+        : `La historia va por "${nombre}", después de ${n} ${n === 1 ? "página" : "páginas"}.`;
     }).catch(() => {});
     opVel.value = opciones.velocidad;
     opEsp.value = opciones.espera;
@@ -1101,9 +1139,15 @@
   $("op-clave").addEventListener("click", async () => { dlgOp.close(); clave = await pedirClave(); letraCargada = null; cargarLetraTom(); });
   $("op-registro").addEventListener("click", async () => {
     try {
-      const res = await fetch("/api/registro", { headers: { "x-diario-clave": clave }, cache: "no-store" });
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      const texto = await res.text();
+      const registro = await Memoria.registro();
+      const fecha = (ms) => new Date(ms).toLocaleString("es-AR", { dateStyle: "full", timeStyle: "short" });
+      const texto = registro.length ? registro.map((r) => [
+        `=== ${fecha(r.id)} · acto ${r.acto}${r.evento ? " · " + r.evento : ""}`,
+        `ESCRIBISTE: ${r.transcripcion || "(sin transcripción)"}`,
+        `MODELO (crudo): ${(r.crudo || "").trim()}`,
+        `SE MOSTRÓ: ${r.mostrado || "(nada)"}`,
+        "",
+      ].join("\n")).join("\n") : "(el registro está vacío)";
       const archivo = new File([texto], `registro-diario-${new Date().toISOString().slice(0, 10)}.txt`, { type: "text/plain" });
       // En el iPad, la hoja de compartir permite guardarlo o mandarlo; si no, se descarga
       if (navigator.canShare && navigator.canShare({ files: [archivo] })) {
@@ -1124,7 +1168,9 @@
     dlg.returnValue = "";
     dlg.addEventListener("close", async () => {
       if (dlg.returnValue !== "si") return;
-      try { await api("/api/olvidar", {}); } catch (e) { console.error(e); }
+      try { await Memoria.olvidar(); } catch (e) { console.error(e); }
+      // Por si quedó algo de cuando la memoria estaba en el servidor
+      api("/api/olvidar", {}).catch(() => {});
       dlgOp.close();
     }, { once: true });
     dlg.showModal();

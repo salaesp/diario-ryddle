@@ -88,12 +88,12 @@ la tinta se disuelve                         ├─ catálogo + historial (KV)
 gota latiendo                                ├─ modelo con visión, en streaming
 oración → esqueleto → trazos ◄── NDJSON ─────┤  (Workers AI, Anthropic u OpenAI-compatible)
                                              ├─ corta en oraciones, retiene ⁂ y ⟦mostrar:N⟧
-                                             └─ guarda la página en KV
+                                             └─ devuelve la página para que el navegador la guarde
 ```
 
 - La letra manuscrita no se pasa a texto en el navegador: la imagen va directo
   al modelo, así que también entiende dibujos.
-- La memoria guarda las últimas 400 páginas (transcripción, respuesta y trazos).
+- El diario recuerda las últimas 400 páginas; el registro, las últimas 500.
 
 ## Desplegar en Cloudflare
 
@@ -131,6 +131,9 @@ En `wrangler.jsonc`, `PROVIDER` elige el oráculo:
 Si a Workers AI le cuesta leer tu letra cursiva, probá con Claude o Gemini.
 
 Otras variables: `TZ` (fechas de los recuerdos) y `MEMORY` (`off` apaga la memoria).
+
+El KV solo guarda la letra de Tom (clave `fuente`). Las charlas no salen del
+dispositivo, salvo para ir al modelo en cada página.
 
 ## Probar en la tablet antes de desplegar
 
