@@ -57,15 +57,18 @@ El diario cuenta una historia en cinco actos que avanza con las páginas, como
 en el libro:
 
 1. **Primer contacto**: Tom quiere saber quién sos.
-2. **Confianza** (desde la página 3, o apenas te presentás): se vuelve tu confidente.
-3. **El secreto** (desde la 8): la Cámara de los Secretos y un recuerdo que
-   te ofrece mostrar.
-4. **La sombra** (desde la 14): la máscara empieza a resbalar.
-5. **La revelación** (desde la 20): TOM MARVOLO RIDDLE se escribe en la página
-   y sus letras se reacomodan hasta formar I AM LORD VOLDEMORT.
+2. **Confianza**: se vuelve tu confidente.
+3. **El secreto**: la Cámara de los Secretos y un recuerdo que te ofrece mostrar.
+4. **La sombra**: la máscara empieza a resbalar.
+5. **La revelación**: Tom prepara el terreno y, cuando le pedís saber quién es,
+   TOM MARVOLO RIDDLE se escribe en la página y sus letras se reacomodan hasta
+   formar I AM LORD VOLDEMORT.
 
-Si mencionás la Cámara, a Harry Potter o a Voldemort, la historia se adelanta.
-"Hacer que olvide todo" la reinicia. En las opciones se ve en qué capítulo va.
+Cada acto dura un mínimo de páginas (3, 5, 6 y 6). Mencionar la Cámara, a Harry
+Potter o a Voldemort puede adelantarlo, de a un acto por vez. La revelación
+necesita al menos 3 páginas en el acto 5 y nunca llega antes de la página 15.
+"Hacer que olvide todo" reinicia la historia; en las opciones se ve en qué
+capítulo va.
 
 ### La personalidad
 

@@ -89,16 +89,37 @@ const ACTOS = [
   {
     nombre: "La revelación",
     desde: 20,
-    guia: `Ha llegado el momento. Ya no necesitas esconderte tanto. Lleva la conversación hacia tu verdadero nombre: insinúa que "Tom Marvolo Riddle" es solo un nombre de paso. Cuando quien escribe pregunte quién eres de verdad, insista sobre Voldemort, o tras un par de páginas en este acto, revela tu nombre: para eso tu respuesta COMPLETA debe ser exactamente ⟦revelacion⟧ (y la línea ⁂ al final). El diario se encargará de mostrar cómo las letras de tu nombre se reacomodan.`,
+    guia: `Se acerca el momento, pero todavía no lo dices. Prepara el terreno de a poco, una cosa por página: que "Tom" es el nombre vulgar de un padre muggle que desprecias; que hace tiempo elegiste otro nombre para ti, uno que algún día todos temerán; que tu nombre completo esconde ese otro si se sabe mirar; y, al final, pregúntale si de verdad quiere saber quién eres.`,
   },
 ];
 const ACTO_REVELADO = `Ya revelaste quién eres: Lord Voldemort, o mejor dicho el joven que lo será. Sigues siendo elegante, educado y seductor, pero ya no finges: hablas de tu destino, de la grandeza, de la muerte que pretendes vencer. Eres teatral e inquietante, nunca vulgar ni insultante con quien escribe; al contrario, intentas convencerle de que esté de tu lado.`;
 
-function calcularActo(historia, entradas) {
-  const paginas = entradas.length;
-  let porPaginas = 1;
-  for (let i = 1; i < ACTOS.length; i++) if (paginas >= ACTOS[i].desde) porPaginas = i;
-  return Math.max(porPaginas, historia.impulso || 1, historia.acto || 1);
+// Páginas mínimas dentro de cada acto antes de pasar al siguiente
+const PAGINAS_POR_ACTO = [0, 3, 5, 6, 6, 0];
+
+function calcularActo(historia) {
+  return Math.min(5, Math.max(1, historia.acto || 1));
+}
+
+// Avanza la historia después de una página: de a un acto por vez
+function avanzarHistoria(historia, paginas, transcripcion, entradas) {
+  if (historia.desde === undefined) historia.desde = Math.max(0, paginas - 1);
+  const acto = calcularActo(historia);
+  if (acto >= 5) return;
+  const enActo = paginas - historia.desde;
+  const empuje = impulsoDe(transcripcion, entradas);
+  if (enActo >= PAGINAS_POR_ACTO[acto] || (empuje > acto && enActo >= 2)) {
+    historia.acto = acto + 1;
+    historia.desde = paginas;
+  }
+}
+
+// ¿Ya se puede revelar el nombre?
+function puedeRevelarYa(historia, paginas, transcripcion) {
+  if (historia.revelado || calcularActo(historia) < 5 || paginas < 15) return false;
+  const enActo = paginas - (historia.desde ?? paginas);
+  const pidio = /voldemort|qui[eé]n (eres|sos) (de verdad|realmente)|verdadero nombre|s[ií],? (quiero|dime|decime)|quiero saber/i.test(transcripcion || "");
+  return enActo >= 6 || (enActo >= 3 && pidio);
 }
 
 // Lo que quien escribe trae a la conversación adelanta la historia
@@ -139,7 +160,7 @@ export default {
         const estado = await leerEstado(env);
         const { keys } = await env.DIARIO.list({ prefix: "fuente", limit: 1 });
         const fuente = keys.some((k) => k.name === "fuente");
-        return json({ ok: true, paginas: estado.entradas.length, proveedor: proveedor(env), memoria: memoriaActiva(env), fuente, acto: calcularActo(estado.historia || {}, estado.entradas), nombreActo: ACTOS[calcularActo(estado.historia || {}, estado.entradas)].nombre, revelado: !!estado.historia?.revelado });
+        return json({ ok: true, paginas: estado.entradas.length, proveedor: proveedor(env), memoria: memoriaActiva(env), fuente, acto: calcularActo(estado.historia || {}), nombreActo: ACTOS[calcularActo(estado.historia || {})].nombre, revelado: !!estado.historia?.revelado });
       }
       // Fuente propia: vive en el KV (no en el repo), detrás de la clave del diario
       if (url.pathname === "/api/fuente" && request.method === "GET") {
@@ -244,14 +265,20 @@ async function pagina(request, env, ctx) {
     { role: "assistant", content: e.respuesta },
   ]);
   // La historia: en qué acto estamos y qué busca Tom ahora
-  const historia = estado.historia || { acto: 1, impulso: 1, revelado: false };
-  const acto = calcularActo(historia, estado.entradas);
+  const historia = estado.historia || { acto: 1, revelado: false, desde: 0 };
+  if (historia.desde === undefined) historia.desde = estado.entradas.length;
+  const acto = calcularActo(historia);
+  // La última página que escribió esta persona sirve para saber si pidió la revelación:
+  // como todavía no se transcribió, se usa la anterior más el permiso por páginas
+  const ultimaTranscripcion = estado.entradas.at(-1)?.transcripcion || "";
+  const revelarPermitido = puedeRevelarYa(historia, estado.entradas.length + 1, ultimaTranscripcion) ||
+    puedeRevelarYa(historia, estado.entradas.length + 1, "quiero saber");
   let trama = "";
   if (conMemoria) {
     const a = ACTOS[acto];
     trama = historia.revelado
       ? `\n\nLA HISTORIA (privado, nunca lo menciones): ${ACTO_REVELADO}`
-      : `\n\nLA HISTORIA (privado, nunca lo menciones). Este diario cuenta una historia en cinco actos que avanza con las páginas. Ahora estás en el acto ${acto}, "${a.nombre}" (van ${estado.entradas.length} páginas). Lo que buscas en este acto: ${a.guia}\nLleva la conversación hacia eso con naturalidad, respondiendo siempre a lo que te escribieron; no lo fuerces ni lo anuncies.`;
+      : `\n\nLA HISTORIA (privado, nunca lo menciones). Este diario cuenta una historia en cinco actos que avanza con las páginas. Ahora estás en el acto ${acto}, "${a.nombre}". Lo que buscas en este acto: ${a.guia}\nLleva la conversación hacia eso con naturalidad, respondiendo siempre a lo que te escribieron; no lo fuerces ni lo anuncies. No te adelantes a actos que todavía no llegaron: nada de revelar quién eres en realidad.${acto === 5 ? (revelarPermitido ? "\n\nYA PUEDES REVELARTE: si quien escribe te pide saber quién eres de verdad (o te dice que sí quiere saberlo), tu respuesta COMPLETA debe ser exactamente ⟦revelacion⟧ y la línea ⁂ al final. El diario mostrará cómo las letras de tu nombre se reacomodan." : "\n\nTODAVÍA NO PUEDES REVELARTE. No digas tu otro nombre ni uses ⟦revelacion⟧; solo prepara el terreno.") : ""}`;
   }
   const sistema = (conMemoria ? PERSONA + PROTOCOLO_MEMORIA : PERSONA) + trama + memoria;
 
@@ -283,7 +310,7 @@ async function pagina(request, env, ctx) {
 
       const { transcripcion, mostrar, revelacion } = interpretar(crudo);
       let pagina = null;
-      const puedeRevelar = conMemoria && acto >= 5 && !historia.revelado;
+      const puedeRevelar = conMemoria && puedeRevelarYa(historia, estado.entradas.length + 1, transcripcion);
       if (revelacion && puedeRevelar) {
         await enviar({ t: "revelacion", desde: "TOM MARVOLO RIDDLE", hacia: "I AM LORD VOLDEMORT" });
         historia.revelado = true;
@@ -325,8 +352,7 @@ async function pagina(request, env, ctx) {
           await env.DIARIO.delete(`trazos:${vieja.id}`);
         }
         // La historia avanza
-        historia.impulso = Math.max(historia.impulso || 1, impulsoDe(transcripcion, estado.entradas));
-        historia.acto = calcularActo(historia, estado.entradas);
+        avanzarHistoria(historia, estado.entradas.length, transcripcion, estado.entradas);
         estado.historia = historia;
         await guardarEstado(env, estado);
       }
