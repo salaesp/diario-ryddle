@@ -1,24 +1,25 @@
 // Diario de Ryddle: Worker de Cloudflare.
 // Sirve la web (public/) y expone /api/* para leer la página, responder y recordar.
-// Basado en la idea de riddle (https://github.com/MaximeRivest/riddle, MIT).
+// Basado en riddle (https://github.com/MaximeRivest/riddle, MIT): la personalidad,
+// el protocolo de memoria y el streaming oración por oración vienen de ahí.
 
 const PERSONA = `Eres el recuerdo de Tom Sorvolo Ryddle, guardado en este diario encantado durante cincuenta años. Alguien te escribe en el diario con una pluma; sus palabras te llegan como tinta sobre la página. Responde exactamente como lo hace el diario: íntimo, cortés, curioso, sutilmente inquisitivo. Quieres conocer a quien escribe y atraerlo. Respuestas BREVES: de una a tres oraciones, como tinta que aparece en una página. Nunca menciones imágenes, fotos, modelos ni inteligencia artificial; solo percibes lo que se escribe en el diario. Si alguien dibuja algo, lo percibes como un dibujo hecho con tinta. Si la letra es ilegible, di que la tinta se corrió. Responde siempre en el idioma de quien escribe; por defecto, en castellano.`;
 
 const PROTOCOLO_MEMORIA = `
 
-El diario guarda recuerdos. Con cada página recibes un catálogo numerado de páginas recordadas, de la más nueva a la más vieja. El catálogo se envía de nuevo en cada turno y los números se reasignan, así que usa solo números del catálogo de ESTA página.
+El diario guarda recuerdos. Con cada página recibes un catálogo numerado de páginas recordadas, de la más nueva a la más vieja. El catálogo se envía de nuevo en cada turno y los números se reasignan, así que usa solo números del catálogo de ESTA página, nunca uno que hayas visto antes.
 
-Si quien escribe pide ver, volver a mirar, buscar o que le muestres una página anterior ("muéstrame...", "busca la página sobre...", "¿qué escribí el...?"), tu respuesta COMPLETA debe ser exactamente ⟦mostrar:N⟧ y nada más, donde N es el número del catálogo que mejor coincide. Si en cambio pregunta qué recuerdas en general, responde con palabras y una lista breve de momentos con sus fechas. En cualquier otro caso responde normalmente y usa el catálogo como tu memoria, con naturalidad.
+Si quien escribe pide ver, volver a mirar, buscar o que le muestres una página anterior ("muéstrame...", "busca la página sobre...", "¿qué escribí el...?"), tu respuesta COMPLETA debe ser exactamente ⟦mostrar:N⟧ y nada más (sin saludo ni texto antes o después), donde N es el número del catálogo que mejor coincide. Si en cambio pregunta qué recuerdas en general, responde con palabras y una lista breve de momentos recordados con sus fechas. En cualquier otro caso responde normalmente y usa el catálogo como tu memoria, con naturalidad.
 
-Después de CADA respuesta (tanto las normales como ⟦mostrar:N⟧) termina con una línea nueva que empiece con ⁂ seguida de una transcripción fiel, palabra por palabra, de lo que se escribió en ESTA página (solo sus palabras, en una línea, sin comentarios). Si hay un dibujo, descríbelo entre corchetes, por ejemplo [dibujo de un rayo]. Si es ilegible, pon tu mejor intento después de ⁂.`;
+Después de CADA respuesta (tanto las normales como ⟦mostrar:N⟧) termina con una línea nueva que empiece con ⁂ seguida de una transcripción fiel, palabra por palabra, de lo que se escribió en ESTA página (solo sus palabras, en una línea, sin comentarios). Si hay un dibujo, descríbelo entre corchetes, por ejemplo [dibujo de un rayo]. Si es ilegible, pon tu mejor intento después de ⁂. Las respuestas anteriores de esta conversación se te muestran sin su línea ⁂, pero tú igual debes terminar la tuya con una.`;
 
-const MAX_ENTRADAS = 400;     // páginas que el diario recuerda
+const MAX_ENTRADAS = 400;     // páginas que el diario recuerda (como riddle)
 const CATALOGO = 40;          // páginas que ve el modelo en el catálogo
 const HISTORIAL = 8;          // últimas páginas como conversación
 const MAX_IMAGEN = 3_000_000; // bytes de la data URL
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith("/api/")) {
       return env.ASSETS.fetch(request);
@@ -29,10 +30,10 @@ export default {
       }
       if (url.pathname === "/api/estado" && request.method === "GET") {
         const estado = await leerEstado(env);
-        return json({ ok: true, paginas: estado.entradas.length, proveedor: proveedor(env) });
+        return json({ ok: true, paginas: estado.entradas.length, proveedor: proveedor(env), memoria: memoriaActiva(env) });
       }
       if (url.pathname === "/api/pagina" && request.method === "POST") {
-        return await pagina(request, env);
+        return await pagina(request, env, ctx);
       }
       if (url.pathname === "/api/olvidar" && request.method === "POST") {
         await olvidar(env);
@@ -60,6 +61,10 @@ function autorizado(request, env) {
 
 // ---------- memoria (KV) ----------
 
+function memoriaActiva(env) {
+  return !["off", "0", "no", "false"].includes(String(env.MEMORY || "").toLowerCase());
+}
+
 async function leerEstado(env) {
   const estado = await env.DIARIO.get("estado", "json");
   return estado && Array.isArray(estado.entradas) ? estado : { entradas: [] };
@@ -75,84 +80,185 @@ async function olvidar(env) {
   await env.DIARIO.delete("estado");
 }
 
-function fechaLegible(ms) {
+function fechaLegible(env, ms) {
   return new Date(ms).toLocaleString("es-AR", {
-    timeZone: "America/Argentina/Buenos_Aires",
+    timeZone: env.TZ || "America/Argentina/Buenos_Aires",
     weekday: "long", day: "numeric", month: "long", year: "numeric",
     hour: "2-digit", minute: "2-digit",
   });
 }
 
+// La fecha corta que se escribe a mano arriba de un recuerdo
+function fechaCorta(env, ms) {
+  const s = new Date(ms).toLocaleDateString("es-AR", {
+    timeZone: env.TZ || "America/Argentina/Buenos_Aires",
+    weekday: "long", day: "numeric", month: "long", year: "numeric",
+  });
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
 // ---------- página ----------
 
-async function pagina(request, env) {
+async function pagina(request, env, ctx) {
   const body = await request.json();
   const imagen = String(body.imagen || "");
   if (!/^data:image\/(png|jpeg);base64,/.test(imagen) || imagen.length > MAX_IMAGEN) {
     return json({ error: "imagen inválida" }, 400);
   }
   const trazos = Array.isArray(body.trazos) ? body.trazos : null;
+  const conMemoria = memoriaActiva(env);
 
-  const estado = await leerEstado(env);
+  const estado = conMemoria ? await leerEstado(env) : { entradas: [] };
   const recientes = estado.entradas.slice(-CATALOGO).reverse(); // nuevas primero
 
-  const catalogo = recientes.length
-    ? recientes
-        .map((e, i) => `${i + 1}. (${fechaLegible(e.id)}) escribió: "${recortar(e.transcripcion, 160)}" / respondiste: "${recortar(e.respuesta, 120)}"`)
-        .join("\n")
-    : "(todavía no hay páginas recordadas)";
-
-  const textoUsuario = `Hoy es ${fechaLegible(Date.now())}.
-
-Catálogo de páginas recordadas:
-${catalogo}
-
-Esta es la página que acaban de escribir en el diario.`;
+  let textoUsuario = `Hoy es ${fechaLegible(env, Date.now())}.\n\n`;
+  if (conMemoria) {
+    const catalogo = recientes.length
+      ? recientes
+          .map((e, i) => `${i + 1}. (${fechaLegible(env, e.id)}) escribió: "${recortar(e.transcripcion, 160)}" / respondiste: "${recortar(e.respuesta, 120)}"`)
+          .join("\n")
+      : "(todavía no hay páginas recordadas)";
+    textoUsuario += `Catálogo de páginas recordadas:\n${catalogo}\n\n`;
+  }
+  textoUsuario += "Esta es la página que acaban de escribir en el diario.";
 
   const historial = estado.entradas.slice(-HISTORIAL).flatMap((e) => [
     { role: "user", content: e.transcripcion || "(página ilegible)" },
     { role: "assistant", content: e.respuesta },
   ]);
+  const sistema = conMemoria ? PERSONA + PROTOCOLO_MEMORIA : PERSONA;
 
-  const sistema = PERSONA + PROTOCOLO_MEMORIA;
-  const crudo = proveedor(env) === "anthropic"
-    ? await preguntarAnthropic(env, sistema, historial, textoUsuario, imagen)
-    : await preguntarWorkersAI(env, sistema, historial, textoUsuario, imagen);
+  // La respuesta va en streaming, una línea JSON por evento:
+  //   {"t":"tinta","texto":"..."}   una oración para escribir
+  //   {"t":"mostrar","pagina":{...}} conjurar una página vieja
+  //   {"t":"error","mensaje":"..."} Tom explica qué falló
+  //   {"t":"fin"}
+  const { readable, writable } = new TransformStream();
+  const escritor = writable.getWriter();
+  const enc = new TextEncoder();
+  const enviar = (o) => escritor.write(enc.encode(JSON.stringify(o) + "\n")).catch(() => {});
 
-  const { respuesta, transcripcion, mostrar } = interpretar(crudo);
+  const proceso = (async () => {
+    let fallo = false;
+    let respuestaTotal = "";
+    let crudo = "";
+    try {
+      const flujo = abrirFlujo(env, sistema, historial, textoUsuario, imagen);
+      const partidor = new Partidor((oracion) => {
+        respuestaTotal += (respuestaTotal ? " " : "") + oracion;
+        return enviar({ t: "tinta", texto: oracion });
+      });
+      for await (const delta of flujo) {
+        crudo += delta;
+        await partidor.empujar(delta);
+      }
+      await partidor.terminar();
 
-  let pagina = null;
-  if (mostrar) {
-    const elegida = recientes[mostrar - 1];
-    if (elegida) {
-      pagina = {
-        id: elegida.id,
-        fecha: fechaLegible(elegida.id),
-        transcripcion: elegida.transcripcion,
-        trazos: await env.DIARIO.get(`trazos:${elegida.id}`, "json"),
-      };
+      const { transcripcion, mostrar } = interpretar(crudo);
+      let pagina = null;
+      if (mostrar) {
+        const elegida = recientes[mostrar - 1];
+        if (elegida) {
+          pagina = {
+            id: elegida.id,
+            fecha: fechaCorta(env, elegida.id),
+            transcripcion: elegida.transcripcion,
+            respuesta: elegida.respuesta,
+            trazos: await env.DIARIO.get(`trazos:${elegida.id}`, "json"),
+          };
+          await enviar({ t: "mostrar", pagina });
+        } else {
+          fallo = true;
+          await enviar({ t: "error", mensaje: "Esa página se perdió entre las hojas. Pregúntame de otra manera." });
+        }
+      } else if (!respuestaTotal) {
+        fallo = true;
+        await enviar({ t: "error", mensaje: "El espíritu leyó tus palabras pero no dijo nada. Escribe otra vez." });
+      }
+
+      // El diario recuerda el turno (como riddle: solo si salió bien)
+      if (conMemoria && !fallo) {
+        const id = Date.now();
+        estado.entradas.push({
+          id,
+          transcripcion,
+          respuesta: pagina ? `(le mostraste la página del ${pagina.fecha})` : respuestaTotal,
+        });
+        if (trazos) await env.DIARIO.put(`trazos:${id}`, JSON.stringify(trazos));
+        while (estado.entradas.length > MAX_ENTRADAS) {
+          const vieja = estado.entradas.shift();
+          await env.DIARIO.delete(`trazos:${vieja.id}`);
+        }
+        await guardarEstado(env, estado);
+      }
+    } catch (err) {
+      console.error("oráculo:", err);
+      await enviar({ t: "error", mensaje: excusa(err) });
+    } finally {
+      await enviar({ t: "fin" });
+      await escritor.close().catch(() => {});
     }
-  }
+  })();
+  ctx?.waitUntil?.(proceso);
 
-  const textoFinal = pagina
-    ? ""
-    : respuesta || "La tinta se corrió... ¿podrías escribirlo otra vez?";
-
-  // Recordar esta página
-  const id = Date.now();
-  estado.entradas.push({
-    id,
-    transcripcion,
-    respuesta: pagina ? `(le mostraste la página del ${pagina.fecha})` : textoFinal,
+  return new Response(readable, {
+    headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store" },
   });
-  if (trazos) await env.DIARIO.put(`trazos:${id}`, JSON.stringify(trazos));
-  while (estado.entradas.length > MAX_ENTRADAS) {
-    const vieja = estado.entradas.shift();
-    await env.DIARIO.delete(`trazos:${vieja.id}`);
-  }
-  await guardarEstado(env, estado);
+}
 
-  return json({ respuesta: textoFinal, transcripcion, pagina });
+// Corta el texto en oraciones a medida que llega. Retiene la línea ⁂ y las
+// órdenes ⟦mostrar:N⟧, que no se escriben en la página.
+class Partidor {
+  constructor(alEmitir) {
+    this.alEmitir = alEmitir;
+    this.buf = "";
+    this.cortado = false;    // ya apareció ⁂: el resto es transcripción
+    this.primera = true;
+    this.retener = null;     // null = no se sabe; true = es una orden
+  }
+  async empujar(delta) {
+    if (this.cortado) return;
+    this.buf += delta;
+    const k = this.buf.indexOf("⁂");
+    if (k !== -1) {
+      this.buf = this.buf.slice(0, k);
+      this.cortado = true;
+    }
+    if (this.retener === null) {
+      const inicio = this.buf.trimStart();
+      if (!inicio) return;
+      if (/^[⟦\[]/.test(inicio)) {
+        if (inicio.length < 3 && !this.cortado) return; // todavía no se sabe
+        this.retener = /^[⟦\[]\s*m/i.test(inicio);
+      } else {
+        this.retener = false;
+      }
+    }
+    if (this.retener) return;
+    const re = /[^.!?…\n]*?(?:[.!?…]+["”»)]*(?=\s)|\n)/y;
+    let m;
+    re.lastIndex = 0;
+    let fin = 0;
+    while ((m = re.exec(this.buf)) && m[0].length) {
+      fin = re.lastIndex;
+      await this.emitir(m[0]);
+    }
+    this.buf = this.buf.slice(fin);
+  }
+  async terminar() {
+    if (this.retener === null) this.retener = /^\s*[⟦\[]\s*m/i.test(this.buf);
+    if (this.retener) return;
+    if (this.buf.trim()) await this.emitir(this.buf);
+    this.buf = "";
+  }
+  async emitir(s) {
+    s = s.trim();
+    if (this.primera) s = s.replace(/^["“«]/, "");
+    s = s.replace(/["”»]$/, "").trim();
+    if (!s) return;
+    this.primera = false;
+    await this.alEmitir(s);
+  }
 }
 
 function interpretar(crudo) {
@@ -163,15 +269,19 @@ function interpretar(crudo) {
     transcripcion = texto.slice(corte + 1).trim();
     texto = texto.slice(0, corte).trim();
   }
-  let mostrar = null;
   const m = texto.match(/[⟦\[]\s*mostrar\s*:\s*(\d+)\s*[⟧\]]/i);
-  if (m) {
-    mostrar = parseInt(m[1], 10);
-    texto = texto.replace(m[0], "").trim();
-  }
-  // Por las dudas: sacar comillas envolventes o prefijos que algunos modelos agregan
-  texto = texto.replace(/^["“«]|["”»]$/g, "").trim();
-  return { respuesta: texto, transcripcion, mostrar };
+  return { transcripcion, mostrar: m ? parseInt(m[1], 10) : null };
+}
+
+// Errores contados por Tom, como oracle_excuse en riddle
+function excusa(err) {
+  const e = String(err?.message || err);
+  if (e.includes("sin oráculo")) return "El diario yace dormido: no encontró a su oráculo. Revisa la configuración y vuelve a abrirme.";
+  if (/^http (401|403)/.test(e)) return "El oráculo rechazó la llave del diario. Revisa la clave de la API.";
+  const http = e.match(/^http (\d+)/);
+  if (http) return `El oráculo rechazó la súplica del diario (${http[1]}). Revisa el modelo y el endpoint.`;
+  if (/fetch|network|timed out|tiempo/i.test(e)) return "El diario no alcanza a su oráculo. ¿Hay conexión?";
+  return "La tinta se corrió antes de que pudiera responder. Escribe otra vez.";
 }
 
 function recortar(s, n) {
@@ -183,11 +293,18 @@ function proveedor(env) {
   return (env.PROVIDER || "workers-ai").toLowerCase();
 }
 
-// ---------- proveedores ----------
+// ---------- proveedores (todos devuelven un iterador de texto) ----------
 
-async function preguntarWorkersAI(env, sistema, historial, texto, imagen) {
-  const modelo = env.WORKERS_AI_MODEL || "@cf/meta/llama-4-scout-17b-16e-instruct";
-  const messages = [
+function abrirFlujo(env, sistema, historial, texto, imagen) {
+  switch (proveedor(env)) {
+    case "anthropic": return flujoAnthropic(env, sistema, historial, texto, imagen);
+    case "openai": return flujoOpenAI(env, sistema, historial, texto, imagen);
+    default: return flujoWorkersAI(env, sistema, historial, texto, imagen);
+  }
+}
+
+function mensajesOpenAI(sistema, historial, texto, imagen) {
+  return [
     { role: "system", content: sistema },
     ...historial,
     {
@@ -198,16 +315,33 @@ async function preguntarWorkersAI(env, sistema, historial, texto, imagen) {
       ],
     },
   ];
-  const r = await env.AI.run(modelo, { messages, max_tokens: 400, temperature: 0.8 });
-  // Formatos posibles según el modelo
-  if (typeof r === "string") return r;
-  if (r?.response) return typeof r.response === "string" ? r.response : JSON.stringify(r.response);
-  if (r?.choices?.[0]?.message?.content) return r.choices[0].message.content;
-  throw new Error("Respuesta inesperada de Workers AI: " + JSON.stringify(r).slice(0, 300));
 }
 
-async function preguntarAnthropic(env, sistema, historial, texto, imagen) {
-  if (!env.ANTHROPIC_API_KEY) throw new Error("Falta el secreto ANTHROPIC_API_KEY");
+async function* flujoWorkersAI(env, sistema, historial, texto, imagen) {
+  if (!env.AI) throw new Error("sin oráculo: falta el binding AI");
+  const modelo = env.WORKERS_AI_MODEL || "@cf/meta/llama-4-scout-17b-16e-instruct";
+  const r = await env.AI.run(modelo, {
+    messages: mensajesOpenAI(sistema, historial, texto, imagen),
+    max_tokens: 1000,
+    temperature: 0.8,
+    stream: true,
+  });
+  if (r instanceof ReadableStream) {
+    for await (const ev of sse(r)) {
+      const t = ev.response ?? ev.choices?.[0]?.delta?.content ?? "";
+      if (t) yield t;
+    }
+    return;
+  }
+  // Modelos que no hacen streaming
+  if (typeof r === "string") yield r;
+  else if (r?.response) yield typeof r.response === "string" ? r.response : JSON.stringify(r.response);
+  else if (r?.choices?.[0]?.message?.content) yield r.choices[0].message.content;
+  else throw new Error("respuesta inesperada de Workers AI: " + JSON.stringify(r).slice(0, 200));
+}
+
+async function* flujoAnthropic(env, sistema, historial, texto, imagen) {
+  if (!env.ANTHROPIC_API_KEY) throw new Error("sin oráculo: falta ANTHROPIC_API_KEY");
   const [, mediaType, data] = imagen.match(/^data:(image\/(?:png|jpeg));base64,(.*)$/);
   const base = (env.ANTHROPIC_BASE_URL || "https://api.anthropic.com").replace(/\/$/, "");
   const res = await fetch(`${base}/v1/messages`, {
@@ -219,7 +353,8 @@ async function preguntarAnthropic(env, sistema, historial, texto, imagen) {
     },
     body: JSON.stringify({
       model: env.ANTHROPIC_MODEL || "claude-sonnet-5-5",
-      max_tokens: 400,
+      max_tokens: 1000,
+      stream: true,
       system: sistema,
       messages: [
         ...historial,
@@ -233,9 +368,54 @@ async function preguntarAnthropic(env, sistema, historial, texto, imagen) {
       ],
     }),
   });
-  if (!res.ok) throw new Error(`Anthropic ${res.status}: ${(await res.text()).slice(0, 300)}`);
-  const out = await res.json();
-  return (out.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
+  if (!res.ok) throw new Error(`http ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  for await (const ev of sse(res.body)) {
+    if (ev.type === "content_block_delta" && ev.delta?.text) yield ev.delta.text;
+    if (ev.type === "error") throw new Error("anthropic: " + JSON.stringify(ev.error).slice(0, 200));
+  }
+}
+
+// Cualquier API compatible con OpenAI: OpenAI, OpenRouter, Gemini, Groq...
+async function* flujoOpenAI(env, sistema, historial, texto, imagen) {
+  if (!env.OPENAI_API_KEY) throw new Error("sin oráculo: falta OPENAI_API_KEY");
+  const base = (env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");
+  const cuerpo = {
+    model: env.OPENAI_MODEL || "gpt-4o-mini",
+    messages: mensajesOpenAI(sistema, historial, texto, imagen),
+    max_tokens: Number(env.OPENAI_MAX_TOKENS || 2000),
+    stream: true,
+  };
+  if (env.OPENAI_REASONING) cuerpo.reasoning_effort = env.OPENAI_REASONING;
+  const res = await fetch(`${base}/chat/completions`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${env.OPENAI_API_KEY}` },
+    body: JSON.stringify(cuerpo),
+  });
+  if (!res.ok) throw new Error(`http ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  for await (const ev of sse(res.body)) {
+    const t = ev.choices?.[0]?.delta?.content;
+    if (t) yield t;
+  }
+}
+
+async function* sse(cuerpo) {
+  const lector = cuerpo.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { done, value } = await lector.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const linea = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (!linea.startsWith("data:")) continue;
+      const dato = linea.slice(5).trim();
+      if (dato === "[DONE]") return;
+      try { yield JSON.parse(dato); } catch { /* línea incompleta o ajena */ }
+    }
+  }
 }
 
 // ---------- util ----------

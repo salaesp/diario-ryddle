@@ -1,4 +1,14 @@
 @font-face {
+  font-family: "La Belle Aurore";
+  src: url("/fonts/LaBelleAurore.ttf") format("truetype");
+  font-display: block;
+}
+@font-face {
+  font-family: "Cedarville Cursive";
+  src: url("/fonts/Cedarville-Cursive.ttf") format("truetype");
+  font-display: block;
+}
+@font-face {
   font-family: "Dancing Script";
   src: url("/fonts/DancingScript.ttf") format("truetype");
   font-weight: 400 700;
@@ -71,9 +81,7 @@ html, body {
   height: 100%;
   touch-action: none;
 }
-#lienzo-tinta { transition: opacity 1.6s ease-in; }
-#lienzo-respuesta, #lienzo-recuerdo { transition: opacity 2.2s ease-in; pointer-events: none; }
-.desvanecer { opacity: 0 !important; }
+#lienzo-respuesta, #lienzo-recuerdo { pointer-events: none; }
 
 .gota {
   position: absolute;
@@ -119,7 +127,8 @@ dialog {
 dialog::backdrop { background: rgba(0,0,0,0.55); }
 dialog h2 { margin: 0 0 16px; font-weight: normal; font-size: 22px; }
 dialog label { display: block; margin: 14px 0; font-size: 15px; }
-dialog label input[type=range] { display: block; width: 100%; margin-top: 6px; }
+dialog label input[type=range], dialog label select { display: block; width: 100%; margin-top: 6px; }
+dialog label select { font: inherit; padding: 6px; border-radius: 6px; border: 1px solid #b8a985; background: #fffaf0; }
 dialog label.check { display: flex; gap: 8px; align-items: center; }
 dialog input[type=password] {
   width: 100%; font-size: 18px; padding: 10px 12px;

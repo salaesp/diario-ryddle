@@ -25,18 +25,28 @@
   ],
 
   "vars": {
-    // "workers-ai" o "anthropic"
+    // "workers-ai", "anthropic" u "openai" (cualquier API compatible: OpenAI, OpenRouter, Gemini...)
     "PROVIDER": "workers-ai",
+    // Zona horaria para las fechas de los recuerdos
+    "TZ": "America/Argentina/Buenos_Aires",
+    // "off" apaga la memoria: no guarda nada ni manda historial
+    "MEMORY": "on",
     // Modelo de Workers AI con visión
     "WORKERS_AI_MODEL": "@cf/meta/llama-4-scout-17b-16e-instruct",
     // Modelo de Anthropic (solo si PROVIDER = "anthropic")
     "ANTHROPIC_MODEL": "claude-sonnet-5-5",
     // Opcional: URL de AI Gateway para Anthropic, por ejemplo
     // https://gateway.ai.cloudflare.com/v1/<ACCOUNT_ID>/<GATEWAY>/anthropic
-    "ANTHROPIC_BASE_URL": "https://api.anthropic.com"
+    "ANTHROPIC_BASE_URL": "https://api.anthropic.com",
+    // Solo si PROVIDER = "openai"
+    "OPENAI_BASE_URL": "https://api.openai.com/v1",
+    "OPENAI_MODEL": "gpt-4o-mini",
+    // "low" para modelos que razonan (Gemini 3.x, serie o); vacío en los demás
+    "OPENAI_REASONING": ""
   }
 
   // Secretos (no van en este archivo):
   //   npx wrangler secret put DIARY_PASSWORD      (recomendado: protege tu cuota)
   //   npx wrangler secret put ANTHROPIC_API_KEY   (solo si usás Anthropic)
+  //   npx wrangler secret put OPENAI_API_KEY      (solo si usás "openai")
 }

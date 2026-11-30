@@ -11,7 +11,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icon.svg">
-  <link rel="preload" href="/fonts/DancingScript.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="/fonts/LaBelleAurore.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -34,8 +34,15 @@
   <dialog id="opciones">
     <form method="dialog">
       <h2>Opciones</h2>
-      <label>Velocidad de la escritura
-        <input type="range" id="op-velocidad" min="10" max="120" step="5">
+      <label>Letra del diario
+        <select id="op-fuente">
+          <option value="aurore">La Belle Aurore</option>
+          <option value="cedarville">Cedarville Cursive</option>
+          <option value="dancing">Dancing Script (la de riddle)</option>
+        </select>
+      </label>
+      <label>Velocidad de la pluma
+        <input type="range" id="op-velocidad" min="0.3" max="2.5" step="0.1">
       </label>
       <label>Espera antes de leer (segundos)
         <input type="range" id="op-espera" min="1.5" max="6" step="0.1">
@@ -60,6 +67,7 @@
     </form>
   </dialog>
 
+  <script src="/mano.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>
