@@ -91,11 +91,19 @@
     if (!letraCargada) {
       letraCargada = (async () => {
         try {
-          const res = await fetch("/api/fuente", { headers: { "x-diario-clave": clave } });
-          if (!res.ok) { console.warn("no hay letra de Tom en el KV; uso una cursiva del sistema"); return; }
+          const res = await fetch("/api/fuente", { headers: { "x-diario-clave": clave }, cache: "no-store" });
+          if (!res.ok) {
+            // 401: clave vieja o vacía; 404: todavía no hay fuente en el KV.
+            // En los dos casos se reintenta la próxima vez (por ejemplo, después de poner la clave)
+            console.warn(res.status === 404 ? "no hay letra de Tom en el KV (clave \"fuente\")" : "la clave no sirvió para bajar la letra de Tom");
+            letraCargada = null;
+            return;
+          }
           const cara = new FontFace("Letra de Tom", await res.arrayBuffer());
           await cara.load();
           document.fonts.add(cara);
+          // La tapa y lo que ya esté en pantalla toman la letra nueva
+          document.body.classList.add("con-letra");
         } catch (e) {
           console.warn("no se pudo cargar la letra de Tom", e);
           letraCargada = null; // se reintenta la próxima vez
@@ -877,6 +885,7 @@
       });
       if (res.status === 401) {
         clave = await pedirClave();
+        letraCargada = null;
         continue;
       }
       const data = await res.json().catch(() => ({}));
@@ -992,7 +1001,7 @@
     cargarFuente();
   });
   $("op-cerrar-diario").addEventListener("click", () => { dlgOp.close(); cerrar(); });
-  $("op-clave").addEventListener("click", async () => { dlgOp.close(); clave = await pedirClave(); });
+  $("op-clave").addEventListener("click", async () => { dlgOp.close(); clave = await pedirClave(); letraCargada = null; cargarLetraTom(); });
   $("op-olvidar").addEventListener("click", () => {
     const dlg = $("dialogo-olvido");
     dlg.returnValue = "";
