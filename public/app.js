@@ -1066,8 +1066,17 @@
   const opEspVal = $("op-espera-valor");
   const opPalma = $("op-palma");
 
+  const ORDINALES = ["", "primero", "segundo", "tercero", "cuarto", "quinto"];
   $("cinta").addEventListener("click", (e) => {
     e.stopPropagation();
+    // En qué capítulo de la historia va el diario
+    api("/api/estado").then((est) => {
+      if (!est || !est.acto) return;
+      $("op-capitulo").textContent = `Capítulo ${ORDINALES[est.acto] || est.acto}`;
+      $("op-historia").textContent = est.revelado
+        ? "La historia ya llegó a su revelación."
+        : `La historia va por "${est.nombreActo}", después de ${est.paginas} ${est.paginas === 1 ? "página" : "páginas"}.`;
+    }).catch(() => {});
     opVel.value = opciones.velocidad;
     opEsp.value = opciones.espera;
     opEspVal.textContent = textoEspera(opciones.espera);

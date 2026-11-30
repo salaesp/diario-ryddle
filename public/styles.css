@@ -325,3 +325,6 @@ dialog.hoja input[type=password]:focus { outline: none; border-bottom-color: var
   color: rgba(40, 5, 2, 0.75);
   text-shadow: 0 1px 0 rgba(255, 170, 150, 0.35);
 }
+
+dialog.hoja .texto.historia { text-align: center; margin: 6px 0 0; font-size: 15px; }
+dialog.hoja .texto.historia:empty { display: none; }
