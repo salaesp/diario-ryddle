@@ -206,71 +206,116 @@
     ctx.putImageData(img, 0, 0);
   }
 
-  // Tinta de verdad sobre papel: `pintar(ctx)` dibuja el texto sólido y esto le
-  // agrega bordes irregulares, tinta acumulada en los bordes (el centro seca más
-  // claro) y un leve corrido alrededor. Devuelve un canvas del tamaño dado.
-  function entintar(w, h, transform, pintar, { aspereza = 1.5, acumulada = 1, corrido = 1.4 } = {}) {
+  // Desenfoque de caja sobre un canal (Float32Array), separable, en JS puro:
+  // así no dependemos de ctx.filter, que Safari no siempre soporta.
+  function desenfocar(src, w, h, radio, pasadas = 3) {
+    const r = Math.max(1, Math.round(radio));
+    let a = Float32Array.from(src), b = new Float32Array(src.length);
+    const lado = 2 * r + 1;
+    for (let p = 0; p < pasadas; p++) {
+      for (let y = 0; y < h; y++) {           // horizontal
+        const f = y * w;
+        let suma = 0;
+        for (let x = -r; x <= r; x++) suma += a[f + Math.min(w - 1, Math.max(0, x))];
+        for (let x = 0; x < w; x++) {
+          b[f + x] = suma / lado;
+          suma += a[f + Math.min(w - 1, x + r + 1)] - a[f + Math.max(0, x - r)];
+        }
+      }
+      for (let x = 0; x < w; x++) {           // vertical
+        let suma = 0;
+        for (let y = -r; y <= r; y++) suma += b[Math.min(h - 1, Math.max(0, y)) * w + x];
+        for (let y = 0; y < h; y++) {
+          a[y * w + x] = suma / lado;
+          suma += b[Math.min(h - 1, y + r + 1) * w + x] - b[Math.max(0, y - r) * w + x];
+        }
+      }
+    }
+    return a;
+  }
+
+  // Tinta de verdad sobre papel. `pintar(ctx)` dibuja el trazo o el texto; su
+  // opacidad se interpreta como cantidad de tinta. Sobre eso:
+  //  - el papel absorbe de forma despareja: bordes irregulares y grano
+  //  - la tinta se acumula en el contorno al secarse (más oscuro en el borde)
+  //  - un corrido muy leve que sigue las fibras del papel
+  // Todo en JS y solo en el recuadro con tinta. Devuelve un canvas w x h.
+  function entintar(w, h, transform, pintar, { aspereza = 1, acumulada = 1, corrido = 1 } = {}) {
     const dpr = transform.a || 1;
-    const nuevo = () => {
-      const c = document.createElement("canvas");
-      c.width = w; c.height = h;
-      return c;
-    };
-    // 1. Texto sólido
-    const a = nuevo();
-    const actx = a.getContext("2d", { willReadFrequently: true });
-    actx.setTransform(transform);
-    pintar(actx);
+    const salida = document.createElement("canvas");
+    salida.width = w; salida.height = h;
+    const ctx = salida.getContext("2d", { willReadFrequently: true });
+    ctx.setTransform(transform);
+    pintar(ctx);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
 
-    // 2. Bordes irregulares: el umbral de cada píxel depende de un ruido fino,
-    //    como papel que absorbe de forma despareja
-    const img = actx.getImageData(0, 0, w, h);
-    const d = img.data;
-    const celda = 1.6 * dpr;
-    for (let p = 0, i = 3; i < d.length; i += 4, p++) {
-      const al = d[i];
-      if (!al || al === 255 && aspereza < 0.01) continue;
+    // Recuadro con tinta (+ margen para el corrido)
+    const todo = ctx.getImageData(0, 0, w, h).data;
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let p = 0, i = 3; i < todo.length; i += 4, p++) {
+      if (!todo[i]) continue;
       const x = p % w, y = (p / w) | 0;
-      const n = 0.7 * ruido(x, y, celda) + 0.3 * hash(x, y) - 0.5;
-      const v = (al / 255 - 0.5 + n * 0.55 * aspereza) * 2.2 + 0.5;
-      d[i] = Math.max(0, Math.min(255, v * 255));
+      if (x < x0) x0 = x; if (x > x1) x1 = x;
+      if (y < y0) y0 = y; if (y > y1) y1 = y;
     }
-    actx.putImageData(img, 0, 0);
+    if (x1 < 0) return salida;
+    const m = Math.ceil(4 * dpr);
+    x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m);
+    x1 = Math.min(w - 1, x1 + m); y1 = Math.min(h - 1, y1 + m);
+    const rw = x1 - x0 + 1, rh = y1 - y0 + 1;
+    const img = ctx.getImageData(x0, y0, rw, rh);
+    const d = img.data;
+    const n = rw * rh;
 
-    const soportaFiltro = "filter" in actx;
-    const salida = nuevo();
-    const sctx = salida.getContext("2d");
+    // Cantidad de tinta original y color de cada píxel
+    const tinta = new Float32Array(n);
+    for (let k = 0; k < n; k++) tinta[k] = d[k * 4 + 3] / 255;
+    // Color de referencia (el más cargado), para pintar el corrido fuera del trazo
+    let cr = 34, cg = 22, cb = 12, mejor = 0;
+    for (let k = 0; k < n; k++) if (tinta[k] > mejor) { mejor = tinta[k]; cr = d[k * 4]; cg = d[k * 4 + 1]; cb = d[k * 4 + 2]; }
 
-    // 3. Corrido: una copia desenfocada y tenue por debajo
-    if (soportaFiltro && corrido > 0) {
-      sctx.filter = `blur(${1.2 * dpr}px)`;
-      sctx.globalAlpha = 0.35 * corrido;
-      sctx.drawImage(a, 0, 0);
-      sctx.filter = "none";
-      sctx.globalAlpha = 1;
+    // 1. El papel absorbe de forma despareja: el borde del trazo se vuelve irregular
+    const forma = new Float32Array(n);
+    const celda = 1.4 * dpr;
+    for (let k = 0; k < n; k++) {
+      const t = tinta[k];
+      if (!t) continue;
+      const x = (k % rw) + x0, y = ((k / rw) | 0) + y0;
+      const ruidoBorde = 0.65 * ruido(x, y, celda) + 0.35 * hash(x, y) - 0.5;
+      // Solo afecta donde la tinta es parcial (los bordes antialias)
+      const borde = 1 - Math.abs(t - 0.5) * 2;
+      forma[k] = Math.max(0, Math.min(1, t + ruidoBorde * 0.9 * aspereza * Math.max(borde, 0.15)));
     }
+    // Presencia de trazo (0 o 1, suavizado): sirve para saber qué es interior
+    const presencia = new Float32Array(n);
+    for (let k = 0; k < n; k++) presencia[k] = forma[k] > 0.08 ? 1 : 0;
 
-    // 4. Tinta acumulada: se aclara el interior del trazo (lo que sigue opaco
-    //    después de desenfocar), así los bordes quedan más oscuros
-    if (soportaFiltro && acumulada > 0) {
-      const b = nuevo();
-      const bctx = b.getContext("2d");
-      bctx.drawImage(a, 0, 0);
-      const interior = nuevo();
-      const ictx = interior.getContext("2d");
-      ictx.filter = `blur(${1.6 * dpr}px)`;
-      ictx.drawImage(a, 0, 0);
-      ictx.filter = "none";
-      // Solo el centro: se recorta con el trazo original
-      ictx.globalCompositeOperation = "destination-in";
-      ictx.drawImage(a, 0, 0);
-      bctx.globalCompositeOperation = "destination-out";
-      bctx.globalAlpha = 0.32 * acumulada;
-      bctx.drawImage(interior, 0, 0);
-      sctx.drawImage(b, 0, 0);
-    } else {
-      sctx.drawImage(a, 0, 0);
+    // 2. Borde de secado: el interior profundo (lejos del borde) queda más claro
+    const cerca = desenfocar(presencia, rw, rh, 1.3 * dpr, 2);
+    // 3. Corrido: lo que se escapa del trazo, siguiendo fibras horizontales
+    const halo = desenfocar(presencia, rw, rh, 2.2 * dpr, 2);
+
+    for (let k = 0; k < n; k++) {
+      const j = k * 4;
+      const x = (k % rw) + x0, y = ((k / rw) | 0) + y0;
+      const fibra = 0.55 + 0.9 * ruido(x * 0.35, y * 3, 2.2 * dpr); // fibras alargadas
+      const grano = 0.86 + 0.14 * (0.6 * ruido(x, y, 3 * dpr) + 0.4 * hash(x + 3, y + 7));
+      let a;
+      if (presencia[k]) {
+        // Dentro del trazo: más tinta cerca del borde, algo menos en el centro
+        const profundo = Math.max(0, Math.min(1, (cerca[k] - 0.75) / 0.25));
+        const anillo = 1 - 0.1 * acumulada * profundo;
+        a = forma[k] * anillo * grano;
+        // El borde mismo, apenas más cargado
+        a = Math.min(1, a * (1 + 0.06 * acumulada * (1 - profundo)));
+      } else {
+        // Fuera del trazo: un velo tenue que sigue las fibras
+        a = Math.min(0.22, halo[k] * 0.45 * corrido * fibra) * (halo[k] > 0.02 ? 1 : 0);
+        d[j] = cr; d[j + 1] = cg; d[j + 2] = cb;
+      }
+      d[j + 3] = Math.round(a * 255);
     }
+    ctx.putImageData(img, x0, y0);
     return salida;
   }
 
@@ -338,47 +383,32 @@
       ctx.scale(esc, esc);
       if (cargada) {
         desdeUltimaCarga = 0;
-        ctx.globalAlpha = 1;
+        // Recién mojada: la letra entera con más tinta
+        ctx.globalAlpha = 0.97;
         ctx.fillText(ch, 0, 0);
-        // Un poco más gruesa: el trazo engorda donde hubo más tinta
-        ctx.lineWidth = fs * (0.018 + azar() * 0.015);
-        ctx.strokeText(ch, 0, 0);
-        // El charquito donde se detuvo la pluma
+        // La tinta baja y se junta en la parte de abajo del trazo: se vuelve a
+        // pasar la letra recortada a esa zona, en anillos cada vez más chicos
         const p = puntoDeTinta(ch, css, azar);
-        if (p) charco(ctx, p[0], p[1], fs * (0.035 + azar() * 0.035), azar);
-        tinta = Math.min(1, tinta + 0.08);
+        if (p) {
+          for (const [radio, alfa] of [[0.22, 0.35], [0.14, 0.45], [0.08, 0.6]]) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.ellipse(p[0], p[1], fs * radio * 1.3, fs * radio, 0, 0, Math.PI * 2);
+            ctx.clip();
+            ctx.globalAlpha = alfa;
+            ctx.fillText(ch, 0, 0);
+            ctx.restore();
+          }
+        }
+        tinta = Math.min(0.95, tinta + 0.1);
       } else {
-        ctx.globalAlpha = Math.max(0.55, tinta);
+        // Letras normales: nunca del todo opacas, así hay lugar para la tinta acumulada
+        ctx.globalAlpha = Math.max(0.5, tinta) * 0.86;
         ctx.fillText(ch, 0, 0);
       }
       ctx.restore();
       tinta -= 0.035 + azar() * 0.03;
     }
-    ctx.restore();
-  }
-
-  // Charquito de tinta con borde orgánico, pegado al trazo
-  function charco(ctx, x, y, radio, azar) {
-    const ondas = [[3, 0.18], [5, 0.1], [7, 0.06]].map(([f, a]) => [f, a * (0.5 + azar()), azar() * 7]);
-    const estirar = 1 + azar() * 0.5, giro = azar() * Math.PI;
-    ctx.save();
-    ctx.globalAlpha = 1;
-    ctx.beginPath();
-    const pts = [];
-    for (let k = 0; k < 40; k++) {
-      const ang = (k / 40) * Math.PI * 2;
-      let rr = 1;
-      for (const [f, a, fase] of ondas) rr += a * Math.sin(f * ang + fase);
-      const ex = Math.cos(ang) * radio * rr * estirar, ey = Math.sin(ang) * radio * rr;
-      pts.push([x + ex * Math.cos(giro) - ey * Math.sin(giro), y + ex * Math.sin(giro) + ey * Math.cos(giro)]);
-    }
-    for (let k = 0; k < pts.length; k++) {
-      const p0 = pts[k], p1 = pts[(k + 1) % pts.length];
-      const m = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2];
-      k ? ctx.quadraticCurveTo(p0[0], p0[1], m[0], m[1]) : ctx.moveTo(m[0], m[1]);
-    }
-    ctx.closePath();
-    ctx.fill();
     ctx.restore();
   }
 
