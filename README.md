@@ -1,6 +1,6 @@
-# Diario de T. S. Ryddle
+# Diario de T. M. Riddle
 
-El diario de Tom Ryddle en versión web, en castellano, para usar en una tablet.
+El diario de Tom Riddle en versión web, en castellano, para usar en una tablet.
 Escribís con el lápiz; después de una pausa **la página se bebe tu tinta** y
 Tom te responde escribiendo a mano, trazo a trazo. Después su respuesta
 también se hunde en el papel.

@@ -1,4 +1,4 @@
-// Diario de Ryddle: cliente web para tablet.
+// Diario de Riddle: cliente web para tablet.
 // Replica el comportamiento de riddle (https://github.com/MaximeRivest/riddle):
 // escribís, la página bebe la tinta, Tom responde trazo a trazo oración por
 // oración, la respuesta queda un rato y se disuelve. "Muéstrame..." hace subir

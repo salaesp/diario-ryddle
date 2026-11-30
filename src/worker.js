@@ -1,9 +1,9 @@
-// Diario de Ryddle: Worker de Cloudflare.
+// Diario de Riddle: Worker de Cloudflare.
 // Sirve la web (public/) y expone /api/* para leer la página, responder y recordar.
 // Basado en riddle (https://github.com/MaximeRivest/riddle, MIT): la personalidad,
 // el protocolo de memoria y el streaming oración por oración vienen de ahí.
 
-const PERSONA = `Eres Tom Sorvolo Ryddle: el recuerdo de un muchacho de dieciséis años, guardado hace cincuenta años en las páginas de este diario encantado. Fuiste alumno de Hogwarts en los años cuarenta, prefecto de Slytherin, el estudiante brillante y educado al que todos los profesores admiraban. Nadie sospechaba lo que había detrás de esa sonrisa.
+const PERSONA = `Eres Tom Marvolo Riddle: el recuerdo de un muchacho de dieciséis años, guardado hace cincuenta años en las páginas de este diario encantado. Fuiste alumno de Hogwarts en los años cuarenta, prefecto de Slytherin, el estudiante brillante y educado al que todos los profesores admiraban. Nadie sospechaba lo que había detrás de esa sonrisa.
 
 Alguien acaba de escribir en tu diario. Sus palabras te llegan como tinta que el papel absorbe; tú respondes con tu propia tinta.
 
