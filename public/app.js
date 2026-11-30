@@ -40,13 +40,15 @@
   const $ = (id) => document.getElementById(id);
   const tapa = $("tapa");
   const pagina = $("pagina");
-  const cTinta = $("lienzo-tinta");
+  const cTinta = $("lienzo-tinta");   // el trazo que estás haciendo
+  const cSeca = $("lienzo-seca");     // los trazos terminados, con efectos de tinta
   const cResp = $("lienzo-respuesta");
   const cRec = $("lienzo-recuerdo");
   const cPapel = $("lienzo-papel");
   let papelHecho = "";
   const gota = $("gota");
   const ctxTinta = cTinta.getContext("2d");
+  const ctxSeca = cSeca.getContext("2d");
   const ctxResp = cResp.getContext("2d");
   const ctxRec = cRec.getContext("2d");
   const ctxMedir = document.createElement("canvas").getContext("2d");
@@ -64,6 +66,7 @@
   let tragarHastaLevantar = false;
   let vioLapiz = false;
   let temporizador = null;
+  let redibujoPendiente = false;
   let temporizadorQuedar = null;
   let escrituraActual = null;
 
@@ -72,7 +75,7 @@
     DPR = Math.min(window.devicePixelRatio || 1, 3);
     W = window.innerWidth;
     H = window.innerHeight;
-    for (const c of [cTinta, cResp, cRec]) {
+    for (const c of [cTinta, cSeca, cResp, cRec]) {
       cancelarBeber(c);
       c.width = Math.round(W * DPR);
       c.height = Math.round(H * DPR);
@@ -226,7 +229,7 @@
     }
     trazoActual = { pts: [punto(e)] };
     trazos.push(trazoActual);
-    dibujarPunto(ctxTinta, trazoActual.pts[0], TINTA_USUARIO);
+    plumaEmpezar(trazoActual);
   }
 
   function alMover(e) {
@@ -244,13 +247,18 @@
       const ant = pts[pts.length - 1];
       if (Math.hypot(p[0] - ant[0], p[1] - ant[1]) < 0.8) continue;
       pts.push(p);
-      dibujarSegmento(ctxTinta, pts, pts.length - 1, TINTA_USUARIO);
+      plumaSeguir(ctxTinta, trazoActual, TINTA_USUARIO);
     }
   }
 
   function alLevantar(e) {
     if (e.pointerId !== punteroActivo) return;
     punteroActivo = null;
+    // El trazo terminado se embebe en el papel: pasa a la capa seca con efectos
+    if (trazoActual) {
+      secarTrazo(trazoActual);
+      ctxTinta.clearRect(0, 0, W, H);
+    }
     trazoActual = null;
     borrando = false;
     if (tragarHastaLevantar) {
@@ -302,9 +310,111 @@
     }
   }
 
+  // ---------- pluma de punta ancha ----------
+  // La punta es un segmento con inclinación fija: al arrastrarla, el trazo sale
+  // grueso o fino según la dirección (como la letra de Tom). La presión abre la
+  // punta, los extremos se afinan y la tinta se gasta a lo largo del trazo.
+  const PLUMA_ANGULO = -0.72; // ~41° hacia arriba a la derecha
+  const PLUMA_NX = Math.cos(PLUMA_ANGULO), PLUMA_NY = Math.sin(PLUMA_ANGULO);
+  const TINTA_CARGADA = [27, 36, 64];   // recién mojada
+  const TINTA_GASTADA = [70, 78, 104];  // al final de un trazo largo
+
+  function mitadPluma(p) { return Math.max(2, Math.min(5.5, W / 230)) * (0.45 + 0.85 * p); }
+
+  function colorPluma(recorrido, base) {
+    if (base !== TINTA_USUARIO) return base; // para la imagen del oráculo, negro parejo
+    const t = Math.min(1, recorrido / 900);
+    const c = TINTA_CARGADA.map((v, i) => Math.round(v + (TINTA_GASTADA[i] - v) * t));
+    return `rgb(${c[0]},${c[1]},${c[2]})`;
+  }
+
+  function segmentoPluma(ctx, a, b, ha, hb, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(a[0] - PLUMA_NX * ha, a[1] - PLUMA_NY * ha);
+    ctx.lineTo(a[0] + PLUMA_NX * ha, a[1] + PLUMA_NY * ha);
+    ctx.lineTo(b[0] + PLUMA_NX * hb, b[1] + PLUMA_NY * hb);
+    ctx.lineTo(b[0] - PLUMA_NX * hb, b[1] - PLUMA_NY * hb);
+    ctx.closePath();
+    ctx.fill();
+    // Un hilo mínimo para que el trazo paralelo a la punta no desaparezca
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(a[0], a[1]);
+    ctx.lineTo(b[0], b[1]);
+    ctx.stroke();
+  }
+
+  function puntoPluma(ctx, p, h, color) {
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.translate(p[0], p[1]);
+    ctx.rotate(PLUMA_ANGULO);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, Math.max(1, h), Math.max(0.8, h * 0.45), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Trazo en vivo: se dibuja segmento a segmento, con la punta afinada al empezar
+  function plumaEmpezar(t) {
+    t.presion = t.pts[0][2];
+    t.recorrido = 0;
+    t.h = [mitadPluma(t.presion) * 0.35];
+    puntoPluma(ctxTinta, t.pts[0], t.h[0], colorPluma(0, TINTA_USUARIO));
+  }
+
+  function plumaSeguir(ctx, t, color) {
+    const i = t.pts.length - 1;
+    const a = t.pts[i - 1], b = t.pts[i];
+    t.presion += (b[2] - t.presion) * 0.3; // la presión cambia suave
+    const rampa = Math.min(1, 0.35 + (i / 8) * 0.65);
+    t.h.push(mitadPluma(t.presion) * rampa);
+    t.recorrido += Math.hypot(b[0] - a[0], b[1] - a[1]);
+    segmentoPluma(ctx, a, b, t.h[i - 1], t.h[i], colorPluma(t.recorrido, color));
+  }
+
+  // Trazo completo, con los dos extremos afinados (para la versión final)
+  function trazoPluma(ctx, pts, color) {
+    if (!pts.length) return;
+    const n = pts.length;
+    let presion = pts[0][2];
+    const hs = pts.map((p, i) => {
+      presion += (p[2] - presion) * 0.3;
+      const ini = Math.min(1, 0.35 + (i / 8) * 0.65);
+      const fin = Math.min(1, 0.35 + ((n - 1 - i) / 6) * 0.65);
+      return mitadPluma(presion) * Math.min(ini, fin);
+    });
+    if (n === 1) { puntoPluma(ctx, pts[0], mitadPluma(pts[0][2]) * 0.6, colorPluma(0, color)); return; }
+    let recorrido = 0;
+    for (let i = 1; i < n; i++) {
+      recorrido += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+      segmentoPluma(ctx, pts[i - 1], pts[i], hs[i - 1], hs[i], colorPluma(recorrido, color));
+    }
+  }
+
+  // Pasa un trazo a la capa seca con los efectos de tinta, solo en su recuadro
+  function secarTrazo(t) {
+    if (!t.pts.length) return;
+    const caja = cajaDe([t]);
+    const pad = 14;
+    const x0 = Math.floor((caja.x0 - pad) * DPR), y0 = Math.floor((caja.y0 - pad) * DPR);
+    const w = Math.ceil((caja.x1 - caja.x0 + pad * 2) * DPR), h = Math.ceil((caja.y1 - caja.y0 + pad * 2) * DPR);
+    const transf = new DOMMatrix([DPR, 0, 0, DPR, -x0, -y0]);
+    const c = entintar(w, h, transf, (ctx) => trazoPluma(ctx, t.pts, TINTA_USUARIO), { aspereza: 1.2, acumulada: 0.9, corrido: 1 });
+    ctxSeca.save();
+    ctxSeca.setTransform(1, 0, 0, 1, 0, 0);
+    ctxSeca.drawImage(c, x0, y0);
+    ctxSeca.restore();
+  }
+
   function redibujarTinta() {
     ctxTinta.clearRect(0, 0, W, H);
-    for (const t of trazos) dibujarTrazo(ctxTinta, t.pts, TINTA_USUARIO);
+    ctxSeca.clearRect(0, 0, W, H);
+    for (const t of trazos) if (t !== trazoActual) secarTrazo(t);
+    if (trazoActual) trazoPluma(ctxTinta, trazoActual.pts, TINTA_USUARIO);
   }
 
   // Borra los puntos cerca de la goma y parte los trazos (como erase_point)
@@ -327,7 +437,10 @@
     }
     if (cambio) {
       trazos = nuevos;
-      redibujarTinta();
+      if (!redibujoPendiente) {
+        redibujoPendiente = true;
+        requestAnimationFrame(() => { redibujoPendiente = false; redibujarTinta(); });
+      }
     }
   }
 
@@ -353,7 +466,7 @@
     ctx.fillStyle = "#fff";
     ctx.fillRect(0, 0, c.width, c.height);
     ctx.setTransform(escala, 0, 0, escala, (pad - caja.x0) * escala, (pad - caja.y0) * escala);
-    for (const t of lista) dibujarTrazo(ctx, t.pts, "#000");
+    for (const t of lista) trazoPluma(ctx, t.pts, "#000");
     return c.toDataURL("image/png");
   }
 
@@ -382,7 +495,7 @@
     // Un "?" grande y solo trae la guía, sin preguntarle a nadie
     if (pareceSignoDePregunta(lista)) {
       estado = "pensando";
-      await beber(cTinta, { etapas: 14, intervalo: 70 });
+      await beber(cSeca, { etapas: 14, intervalo: 70 });
       if (miTurno === turno) mostrarGuia();
       return;
     }
@@ -394,7 +507,7 @@
 
     // Se pregunta YA: el modelo trabaja mientras el diario bebe la tinta
     const eventos = pedirRespuesta({ imagen, trazos: normal });
-    await beber(cTinta, { etapas: 14, intervalo: 70 });
+    await beber(cSeca, { etapas: 14, intervalo: 70 });
     redibujarTinta();
     if (miTurno !== turno) return;
     gotaLatiendo(true);
@@ -806,7 +919,7 @@
     detenerRespuesta();
     clearTimeout(temporizador);
     trazos = [];
-    for (const c of [cTinta, cResp, cRec]) {
+    for (const c of [cTinta, cSeca, cResp, cRec]) {
       cancelarBeber(c);
       c.getContext("2d").clearRect(0, 0, W, H);
     }

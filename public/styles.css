@@ -108,7 +108,8 @@ html, body {
 }
 #lienzo-papel, #lienzo-respuesta, #lienzo-recuerdo { pointer-events: none; }
 /* La tinta se apoya sobre el papel, no flota */
-#lienzo-respuesta, #lienzo-recuerdo, #lienzo-tinta { mix-blend-mode: multiply; }
+#lienzo-respuesta, #lienzo-recuerdo, #lienzo-tinta, #lienzo-seca { mix-blend-mode: multiply; }
+#lienzo-seca { pointer-events: none; }
 
 .gota {
   position: absolute;
