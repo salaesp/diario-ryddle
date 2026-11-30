@@ -1,0 +1,133 @@
+@font-face {
+  font-family: "Dancing Script";
+  src: url("/fonts/DancingScript.ttf") format("truetype");
+  font-weight: 400 700;
+  font-display: block;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #111;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.oculta { display: none !important; }
+
+/* ---------- Tapa ---------- */
+.tapa {
+  position: fixed;
+  inset: 0;
+  perspective: 1600px;
+  cursor: pointer;
+  z-index: 10;
+}
+.tapa-cuero {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 30% 20%, rgba(255,255,255,0.06), transparent 60%),
+    radial-gradient(ellipse at 80% 90%, rgba(0,0,0,0.6), transparent 60%),
+    repeating-linear-gradient(37deg, rgba(255,255,255,0.012) 0 2px, transparent 2px 5px),
+    #161412;
+  box-shadow: inset 0 0 80px rgba(0,0,0,0.9), inset 14px 0 30px rgba(0,0,0,0.8);
+  transform-origin: left center;
+  transition: transform 1.1s cubic-bezier(.6,.05,.3,1), opacity 1.1s;
+}
+.tapa-nombre {
+  position: absolute;
+  right: 9%;
+  bottom: 9%;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(18px, 3.4vw, 34px);
+  letter-spacing: 0.12em;
+  color: #b9a46a;
+  opacity: 0.55;
+  text-shadow: 0 -1px 0 rgba(0,0,0,0.9), 0 1px 1px rgba(255,255,255,0.08);
+  transition: opacity 0.6s;
+}
+.tapa.abriendo .tapa-cuero { transform: rotateY(-100deg); opacity: 0; }
+.tapa.abriendo .tapa-nombre { opacity: 0; }
+
+/* ---------- Página ---------- */
+.pagina {
+  position: fixed;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at center, rgba(255,250,235,0) 55%, rgba(120,95,55,0.18) 100%),
+    #efe6d2;
+  touch-action: none;
+}
+.pagina canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+#lienzo-tinta { transition: opacity 1.6s ease-in; }
+#lienzo-respuesta, #lienzo-recuerdo { transition: opacity 2.2s ease-in; pointer-events: none; }
+.desvanecer { opacity: 0 !important; }
+
+.gota {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  background: #1d1a2b;
+  animation: latido 1.6s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes latido {
+  0%, 100% { transform: scale(0.6); opacity: 0.25; }
+  50% { transform: scale(1.1); opacity: 0.7; }
+}
+
+.cinta {
+  position: absolute;
+  top: 0;
+  right: 6%;
+  width: 22px;
+  height: 64px;
+  border: 0;
+  padding: 0;
+  background: #5a1a1a;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%);
+  opacity: 0.75;
+  cursor: pointer;
+  z-index: 5;
+}
+
+/* ---------- Diálogos ---------- */
+dialog {
+  border: 0;
+  border-radius: 10px;
+  padding: 22px 26px;
+  background: #f6efdf;
+  color: #2a2418;
+  font-family: Georgia, serif;
+  min-width: min(420px, 90vw);
+  box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+}
+dialog::backdrop { background: rgba(0,0,0,0.55); }
+dialog h2 { margin: 0 0 16px; font-weight: normal; font-size: 22px; }
+dialog label { display: block; margin: 14px 0; font-size: 15px; }
+dialog label input[type=range] { display: block; width: 100%; margin-top: 6px; }
+dialog label.check { display: flex; gap: 8px; align-items: center; }
+dialog input[type=password] {
+  width: 100%; font-size: 18px; padding: 10px 12px;
+  border: 1px solid #b8a985; border-radius: 6px; background: #fffaf0;
+}
+.botones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; justify-content: flex-end; }
+.botones button {
+  font: inherit; font-size: 15px; padding: 8px 14px; border-radius: 6px;
+  border: 1px solid #8a7a55; background: #fffaf0; color: #2a2418; cursor: pointer;
+}
+.botones button.peligro { border-color: #8a2a2a; color: #8a2a2a; }

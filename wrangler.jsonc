@@ -1,0 +1,42 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "diario-ryddle",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-01",
+
+  // La web (public/) la sirve Cloudflare directo; /api/* pasa por el Worker.
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+
+  // Workers AI (proveedor por defecto)
+  "ai": {
+    "binding": "AI"
+  },
+
+  // Memoria del diario
+  "kv_namespaces": [
+    {
+      "binding": "DIARIO",
+      // Reemplazar con el id que devuelve: npx wrangler kv namespace create DIARIO
+      "id": "REEMPLAZAR_CON_EL_ID_DEL_KV"
+    }
+  ],
+
+  "vars": {
+    // "workers-ai" o "anthropic"
+    "PROVIDER": "workers-ai",
+    // Modelo de Workers AI con visión
+    "WORKERS_AI_MODEL": "@cf/meta/llama-4-scout-17b-16e-instruct",
+    // Modelo de Anthropic (solo si PROVIDER = "anthropic")
+    "ANTHROPIC_MODEL": "claude-sonnet-5-5",
+    // Opcional: URL de AI Gateway para Anthropic, por ejemplo
+    // https://gateway.ai.cloudflare.com/v1/<ACCOUNT_ID>/<GATEWAY>/anthropic
+    "ANTHROPIC_BASE_URL": "https://api.anthropic.com"
+  }
+
+  // Secretos (no van en este archivo):
+  //   npx wrangler secret put DIARY_PASSWORD      (recomendado: protege tu cuota)
+  //   npx wrangler secret put ANTHROPIC_API_KEY   (solo si usás Anthropic)
+}

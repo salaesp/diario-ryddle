@@ -1,0 +1,3 @@
+# Copiar a .dev.vars para desarrollo local (wrangler dev)
+DIARY_PASSWORD=una-clave
+# ANTHROPIC_API_KEY=sk-ant-...
