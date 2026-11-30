@@ -129,7 +129,15 @@
           // Renglones apenas torcidos y letras que no salen iguales: escritura a mano
           gotas.push(...escribirRenglon(t, l.texto, l.x, l.y, l.fs, fuenteCss, color, l.giro || 0, (l.semilla || 1) + i));
         });
-        mancharTinta(t, gotas.slice(0, 2), lineas[0]?.fs || 40, color);
+        const fsM = lineas[0]?.fs || 40;
+        mancharTinta(t, gotas.slice(0, 2), fsM, color);
+        // De vez en cuando gotea la pluma: una mancha grande al final de un renglón
+        if (lineas.length && Math.random() < 0.25) {
+          const l = lineas[Math.floor(Math.random() * lineas.length)];
+          ctxMedir.font = fuenteCss(l.fs);
+          const fin = l.x + ctxMedir.measureText(l.texto).width;
+          mancharTinta(t, [[fin + l.fs * (0.3 + Math.random() * 0.5), l.y - l.fs * (Math.random() * 0.4)]], fsM, color, 6);
+        }
       });
       texturaTinta(tinta.getContext("2d"), tinta.width, tinta.height);
       ctx.save();

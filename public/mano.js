@@ -317,28 +317,41 @@
     return gotas;
   }
 
-  // Gotas y salpicaduras de tinta
-  function mancharTinta(ctx, puntos, fs, color) {
+  // Gotas y salpicaduras de tinta. tamano > 1: mancha grande de pluma que gotea
+  function mancharTinta(ctx, puntos, fs, color, tamano = 1) {
     ctx.save();
     ctx.fillStyle = color;
     for (const [x, y] of puntos) {
-      const r = fs * (0.03 + Math.random() * 0.05);
-      ctx.globalAlpha = 0.6 + Math.random() * 0.35;
-      ctx.beginPath();
-      // Gota irregular
-      for (let k = 0; k <= 12; k++) {
-        const a = (k / 12) * Math.PI * 2;
-        const rr = r * (0.75 + Math.random() * 0.5);
-        const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr;
-        k ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+      const r = fs * (0.03 + Math.random() * 0.04) * tamano;
+      ctx.globalAlpha = 0.75 + Math.random() * 0.2;
+      // Borde orgánico: suma de ondas suaves con fases al azar
+      const ondas = [[3, 0.16], [5, 0.1], [8, 0.06], [13, 0.035]].map(([f, amp]) => [f, amp * (0.6 + Math.random() * 0.8), Math.random() * 7]);
+      const estirar = 1 + Math.random() * 0.25, giro = Math.random() * Math.PI;
+      const pts = [];
+      for (let k = 0; k < 72; k++) {
+        const ang = (k / 72) * Math.PI * 2;
+        let rr = 1;
+        for (const [f, amp, fase] of ondas) rr += amp * Math.sin(f * ang + fase);
+        const px = Math.cos(ang) * r * rr * estirar, py = Math.sin(ang) * r * rr;
+        pts.push([x + px * Math.cos(giro) - py * Math.sin(giro), y + px * Math.sin(giro) + py * Math.cos(giro)]);
       }
+      ctx.beginPath();
+      for (let k = 0; k < pts.length; k++) {
+        const p0 = pts[k], p1 = pts[(k + 1) % pts.length];
+        const m = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2];
+        k ? ctx.quadraticCurveTo(p0[0], p0[1], m[0], m[1]) : ctx.moveTo(m[0], m[1]);
+      }
+      ctx.closePath();
       ctx.fill();
-      // Salpicaduras alrededor
-      const n = Math.floor(Math.random() * 5);
+      // Salpicaduras: gotitas chicas, algunas alargadas hacia afuera
+      const n = tamano > 1 ? 6 + Math.floor(Math.random() * 10) : Math.floor(Math.random() * 4);
       for (let k = 0; k < n; k++) {
-        const a = Math.random() * Math.PI * 2, dist = r * (1.6 + Math.random() * 2.5);
+        const ang = Math.random() * Math.PI * 2;
+        const dist = r * (1.25 + Math.random() * 1.4);
+        const rg = r * (0.03 + Math.random() * 0.09);
+        ctx.globalAlpha = 0.6 + Math.random() * 0.35;
         ctx.beginPath();
-        ctx.arc(x + Math.cos(a) * dist, y + Math.sin(a) * dist, r * (0.1 + Math.random() * 0.25), 0, Math.PI * 2);
+        ctx.ellipse(x + Math.cos(ang) * dist, y + Math.sin(ang) * dist, rg * (1 + Math.random() * 1.5), rg, ang, 0, Math.PI * 2);
         ctx.fill();
       }
     }
