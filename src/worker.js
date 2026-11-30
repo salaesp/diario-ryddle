@@ -170,22 +170,24 @@ async function pagina(request, env, ctx) {
   const estado = conMemoria ? await leerEstado(env) : { entradas: [] };
   const recientes = estado.entradas.slice(-CATALOGO).reverse(); // nuevas primero
 
-  let textoUsuario = `Hoy es ${fechaLegible(env, Date.now())}.\n\n`;
+  // El catálogo va en las instrucciones, como memoria privada: si va junto a la
+  // página, los modelos chicos lo copian en la respuesta.
+  let memoria = `\n\nHOY: ${fechaLegible(env, Date.now())}`;
   if (conMemoria) {
     const catalogo = recientes.length
       ? recientes
-          .map((e, i) => `${i + 1}. (${fechaLegible(env, e.id)}) escribió: "${recortar(e.transcripcion, 160)}" / respondiste: "${recortar(e.respuesta, 120)}"`)
+          .map((e, i) => `${i + 1}. ${fechaLegible(env, e.id)} | escribió: ${recortar(e.transcripcion, 160)} | respondiste: ${recortar(e.respuesta, 120)}`)
           .join("\n")
       : "(todavía no hay páginas recordadas)";
-    textoUsuario += `Catálogo de páginas recordadas:\n${catalogo}\n\n`;
+    memoria += `\n\nCATÁLOGO DE PÁGINAS RECORDADAS (memoria privada: úsala para recordar, pero NUNCA la copies, la enumeres ni la menciones como lista en tu respuesta)\n<catalogo>\n${catalogo}\n</catalogo>`;
   }
-  textoUsuario += "Esta es la página que acaban de escribir en el diario.";
+  const textoUsuario = "(Nueva página del diario. Responde como Tom, solo con tu respuesta y la línea ⁂ al final.)";
 
   const historial = estado.entradas.slice(-HISTORIAL).flatMap((e) => [
     { role: "user", content: e.transcripcion || "(página ilegible)" },
     { role: "assistant", content: e.respuesta },
   ]);
-  const sistema = conMemoria ? PERSONA + PROTOCOLO_MEMORIA : PERSONA;
+  const sistema = (conMemoria ? PERSONA + PROTOCOLO_MEMORIA : PERSONA) + memoria;
 
   // La respuesta va en streaming, una línea JSON por evento:
   //   {"t":"tinta","texto":"..."}   una oración para escribir
@@ -311,7 +313,20 @@ class Partidor {
     this.buf = "";
   }
   async emitir(s) {
+    if (this.cortado && this.basta) return;
     s = s.trim();
+    // Si el modelo empieza a copiar su memoria o a describir la página, se corta
+    if (FUGA.test(s)) {
+      this.cortado = true;
+      this.basta = true;
+      return;
+    }
+    if (DESCRIPCION.test(s)) return;
+    if ((this.emitidas = (this.emitidas || 0) + 1) > 4) {
+      this.cortado = true;
+      this.basta = true;
+      return;
+    }
     if (this.primera) s = s.replace(/^["“«]/, "");
     s = s.replace(/["”»]$/, "").trim();
     if (!s) return;
@@ -319,6 +334,21 @@ class Partidor {
     await this.alEmitir(s);
   }
 }
+
+// Señales de que el modelo filtra el catálogo, el prompt o describe la imagen
+const FUGA = new RegExp([
+  "cat[aá]logo",
+  "p[aá]ginas recordadas",
+  "escribi[oó]\\s*:",
+  "respondiste\\s*:",
+  "^\\d+\\.?$",
+  "^\\(?(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo),",
+  "\\b\\d{1,2}:\\d{2}\\s*[ap]\\.",
+  "^m\\.\\)",
+  "<\\/?catalogo>",
+].join("|"), "i");
+// Oraciones que describen la página en vez de responder: se saltean
+const DESCRIPCION = /\b(la imagen|esta imagen|en la imagen|la página muestra|un saludo elegante|el texto dice|está escrito)\b/i;
 
 function interpretar(crudo) {
   let texto = String(crudo || "").trim();
