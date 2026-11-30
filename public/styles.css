@@ -141,30 +141,224 @@ html, body {
   z-index: 5;
 }
 
-/* ---------- Diálogos ---------- */
-dialog {
+/* ---------- Diálogos: páginas de un libro viejo ---------- */
+@font-face {
+  font-family: "IM Fell English Roman";
+  src: url("/fonts/IMFellEnglish-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+
+dialog.hoja {
+  --tinta: #2a1d12;
+  --tinta-suave: #6b5640;
+  --rojo: #7a1f17;
   border: 0;
-  border-radius: 10px;
-  padding: 22px 26px;
-  background: #f6efdf;
-  color: #2a2418;
-  font-family: Georgia, serif;
-  min-width: min(420px, 90vw);
-  box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+  padding: 34px 40px 28px;
+  width: min(520px, 92vw);
+  max-height: 92vh;
+  overflow: auto;
+  color: var(--tinta);
+  font-family: "IM Fell English Roman", Georgia, serif;
+  font-size: 17px;
+  line-height: 1.35;
+  /* Papel: manchas, grano y bordes oscurecidos */
+  background:
+    radial-gradient(ellipse at 18% 12%, rgba(120, 85, 40, 0.16), transparent 42%),
+    radial-gradient(ellipse at 85% 80%, rgba(110, 75, 35, 0.18), transparent 45%),
+    radial-gradient(circle at 70% 25%, rgba(90, 60, 30, 0.10) 0 3px, transparent 4px),
+    radial-gradient(ellipse at center, transparent 55%, rgba(80, 50, 20, 0.28) 100%),
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.35  0 0 0 0 0.25  0 0 0 0 0.12  0 0 0 0.18 0'/></filter><rect width='100%' height='100%' filter='url(%23g)'/></svg>"),
+    #e8d8b6;
+  box-shadow:
+    0 0 0 1px rgba(60, 40, 20, 0.35),
+    0 24px 60px rgba(0, 0, 0, 0.6),
+    inset 0 0 40px rgba(90, 60, 25, 0.25);
+  /* Filete doble, como en los libros antiguos */
+  outline: 1px solid rgba(42, 29, 18, 0.55);
+  outline-offset: -14px;
 }
-dialog::backdrop { background: rgba(0,0,0,0.55); }
-dialog h2 { margin: 0 0 16px; font-weight: normal; font-size: 22px; }
-dialog label { display: block; margin: 14px 0; font-size: 15px; }
-dialog label input[type=range], dialog label select { display: block; width: 100%; margin-top: 6px; }
-dialog label select { font: inherit; padding: 6px; border-radius: 6px; border: 1px solid #b8a985; background: #fffaf0; }
-dialog label.check { display: flex; gap: 8px; align-items: center; }
-dialog input[type=password] {
-  width: 100%; font-size: 18px; padding: 10px 12px;
-  border: 1px solid #b8a985; border-radius: 6px; background: #fffaf0;
+dialog.hoja::after {
+  content: "";
+  position: absolute;
+  inset: 18px;
+  border: 0.5px solid rgba(42, 29, 18, 0.35);
+  pointer-events: none;
 }
-.botones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; justify-content: flex-end; }
-.botones button {
-  font: inherit; font-size: 15px; padding: 8px 14px; border-radius: 6px;
-  border: 1px solid #8a7a55; background: #fffaf0; color: #2a2418; cursor: pointer;
+dialog.hoja.chica { width: min(400px, 90vw); text-align: center; }
+dialog::backdrop { background: rgba(10, 6, 2, 0.6); }
+
+dialog.hoja h2 {
+  margin: 0;
+  font-family: "IM Fell French Canon", "IM Fell English Roman", serif;
+  font-weight: normal;
+  font-size: 30px;
+  text-align: center;
+  line-height: 1.1;
 }
-.botones button.peligro { border-color: #8a2a2a; color: #8a2a2a; }
+dialog.hoja .volada {
+  margin: 0 0 4px;
+  text-align: center;
+  font-variant: small-caps;
+  letter-spacing: 0.18em;
+  font-size: 13px;
+  color: var(--tinta-suave);
+}
+dialog.hoja .ornamento {
+  text-align: center;
+  color: var(--tinta-suave);
+  margin: 10px 0 14px;
+  letter-spacing: 0.6em;
+  font-size: 14px;
+}
+dialog.hoja .ornamento:last-of-type { font-size: 22px; letter-spacing: 0; margin: 16px 0 8px; }
+dialog.hoja .texto { margin: 12px 0 18px; font-style: italic; color: var(--tinta-suave); }
+
+dialog.hoja .campo { display: block; margin: 0 0 18px; }
+dialog.hoja .nombre {
+  display: block;
+  font-variant: small-caps;
+  letter-spacing: 0.06em;
+  font-size: 18px;
+}
+/* Capitular en el primer campo */
+dialog.hoja .campo:first-of-type .nombre::first-letter {
+  font-family: "IM Fell French Canon", serif;
+  font-size: 1.9em;
+  color: var(--rojo);
+  line-height: 0.8;
+}
+dialog.hoja .glosa { display: block; font-style: italic; font-size: 14px; color: var(--tinta-suave); margin-top: 1px; }
+
+/* Controles dibujados con tinta */
+dialog.hoja select {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  margin-top: 6px;
+  padding: 4px 24px 4px 2px;
+  font: italic 17px "IM Fell English Roman", Georgia, serif;
+  color: var(--tinta);
+  background: transparent url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8'><path d='M1 1 L6 6 L11 1' stroke='%232a1d12' stroke-width='1.4' fill='none'/></svg>") no-repeat right 4px center;
+  border: 0;
+  border-bottom: 1px solid rgba(42, 29, 18, 0.6);
+  border-radius: 0;
+}
+dialog.hoja select:focus { outline: none; border-bottom-color: var(--rojo); }
+
+dialog.hoja .escala { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+dialog.hoja .escala em { font-size: 13px; color: var(--tinta-suave); white-space: nowrap; }
+dialog.hoja input[type=range] {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1;
+  height: 18px;
+  background: transparent;
+}
+dialog.hoja input[type=range]::-webkit-slider-runnable-track { height: 1.5px; background: var(--tinta); border-radius: 1px; }
+dialog.hoja input[type=range]::-moz-range-track { height: 1.5px; background: var(--tinta); }
+/* El cursor es una gota de tinta */
+dialog.hoja input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px; height: 18px; margin-top: -9px;
+  background: var(--tinta);
+  border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+  transform: rotate(180deg);
+  border: 0;
+}
+dialog.hoja input[type=range]::-moz-range-thumb {
+  width: 14px; height: 18px;
+  background: var(--tinta);
+  border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+  border: 0;
+}
+
+dialog.hoja .casilla { display: flex; gap: 10px; align-items: flex-start; font-style: italic; }
+dialog.hoja input[type=checkbox] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: 0 0 auto;
+  width: 18px; height: 18px; margin: 2px 0 0;
+  border: 1.2px solid var(--tinta);
+  background: transparent;
+  position: relative;
+}
+dialog.hoja input[type=checkbox]:checked::after {
+  content: "✓";
+  position: absolute;
+  left: 1px; top: -6px;
+  font-size: 22px;
+  color: var(--tinta);
+  font-family: "Jim Nightshade", serif;
+}
+
+/* Índice: acciones como entradas de un índice con puntos guía */
+dialog.hoja .indice { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 10px; }
+dialog.hoja .indice button {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  font: 17px "IM Fell English Roman", Georgia, serif;
+  color: var(--tinta);
+  cursor: pointer;
+  text-align: left;
+}
+dialog.hoja .indice .puntos { flex: 1; border-bottom: 1.5px dotted rgba(42, 29, 18, 0.5); transform: translateY(-4px); }
+dialog.hoja .indice .folio { font-variant: small-caps; font-style: italic; color: var(--tinta-suave); }
+dialog.hoja .indice button:active span:first-child,
+dialog.hoja .indice button:hover span:first-child { text-decoration: underline; text-underline-offset: 3px; }
+dialog.hoja .peligro, dialog.hoja .indice .peligro { color: var(--rojo); }
+
+dialog.hoja .pie { text-align: center; margin-top: 10px; }
+dialog.hoja .pie.doble { display: flex; justify-content: space-around; }
+dialog.hoja .pie button {
+  border: 0;
+  background: none;
+  font: italic 19px "IM Fell English Roman", Georgia, serif;
+  color: var(--tinta);
+  cursor: pointer;
+  padding: 4px 8px;
+}
+dialog.hoja .pie button.peligro { color: var(--rojo); }
+dialog.hoja .pie button::before { content: "~ "; color: var(--tinta-suave); }
+dialog.hoja .pie button::after { content: " ~"; color: var(--tinta-suave); }
+
+dialog.hoja input[type=password] {
+  width: 80%;
+  margin: 0 auto 6px;
+  display: block;
+  padding: 6px 2px;
+  font: 22px "IM Fell English Roman", Georgia, serif;
+  letter-spacing: 0.3em;
+  text-align: center;
+  color: var(--tinta);
+  background: transparent;
+  border: 0;
+  border-bottom: 1.5px solid var(--tinta);
+  border-radius: 0;
+}
+dialog.hoja input[type=password]:focus { outline: none; border-bottom-color: var(--rojo); }
+
+/* Sello de lacre */
+.lacre {
+  width: 74px; height: 74px;
+  margin: 0 auto 14px;
+  border-radius: 46% 54% 50% 50% / 52% 48% 54% 46%;
+  background:
+    radial-gradient(circle at 35% 30%, rgba(255, 180, 160, 0.35), transparent 40%),
+    radial-gradient(circle at 50% 50%, #8e2418 0 55%, #6a160e 70%, #4a0d08 100%);
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35), inset 0 -3px 6px rgba(0, 0, 0, 0.35);
+  display: flex; align-items: center; justify-content: center;
+}
+.lacre span {
+  width: 52px; height: 52px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(40, 5, 2, 0.45);
+  display: flex; align-items: center; justify-content: center;
+  font: italic 17px "IM Fell French Canon", serif;
+  color: rgba(40, 5, 2, 0.75);
+  text-shadow: 0 1px 0 rgba(255, 170, 150, 0.35);
+}

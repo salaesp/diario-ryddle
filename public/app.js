@@ -945,13 +945,17 @@
     e.stopPropagation();
     opVel.value = opciones.velocidad;
     opEsp.value = opciones.espera;
-    opEspVal.textContent = opciones.espera.toFixed(1) + " s";
+    opEspVal.textContent = textoEspera(opciones.espera);
     opPalma.checked = opciones.palma;
     opFuente.value = opciones.fuente;
     $("op-modo").value = opciones.modo;
     dlgOp.showModal();
   });
-  opEsp.addEventListener("input", () => { opEspVal.textContent = Number(opEsp.value).toFixed(1) + " s"; });
+  opEsp.addEventListener("input", () => { opEspVal.textContent = textoEspera(Number(opEsp.value)); });
+  function textoEspera(seg) {
+    const s = Math.round(seg * 2) / 2;
+    return (s % 1 ? s.toFixed(1).replace(".", ",") : String(s)) + (s === 1 ? " segundo" : " segundos");
+  }
   dlgOp.addEventListener("close", () => {
     opciones.velocidad = Number(opVel.value);
     opciones.espera = Number(opEsp.value);
@@ -964,10 +968,15 @@
   });
   $("op-cerrar-diario").addEventListener("click", () => { dlgOp.close(); cerrar(); });
   $("op-clave").addEventListener("click", async () => { dlgOp.close(); clave = await pedirClave(); });
-  $("op-olvidar").addEventListener("click", async () => {
-    if (!confirm("¿Borrar todo lo que el diario recuerda? No se puede deshacer.")) return;
-    try { await api("/api/olvidar", {}); } catch (e) { console.error(e); }
-    dlgOp.close();
+  $("op-olvidar").addEventListener("click", () => {
+    const dlg = $("dialogo-olvido");
+    dlg.returnValue = "";
+    dlg.addEventListener("close", async () => {
+      if (dlg.returnValue !== "si") return;
+      try { await api("/api/olvidar", {}); } catch (e) { console.error(e); }
+      dlgOp.close();
+    }, { once: true });
+    dlg.showModal();
   });
 
   // Service worker mínimo para poder instalarla como app
