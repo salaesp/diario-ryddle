@@ -174,6 +174,21 @@ export default {
       if (url.pathname === "/api/pagina" && request.method === "POST") {
         return await pagina(request, env, ctx);
       }
+      // Registro de charlas para revisar (no se borra al olvidar)
+      if (url.pathname === "/api/registro" && request.method === "GET") {
+        const registro = (await env.DIARIO.get("registro", "json")) || [];
+        if (url.searchParams.get("formato") === "json") return json(registro);
+        const texto = registro.map((r) => [
+          `=== ${fechaLegible(env, r.id)} · acto ${r.acto}${r.evento ? " · " + r.evento : ""}`,
+          `ESCRIBISTE: ${r.transcripcion || "(sin transcripción)"}`,
+          `MODELO (crudo): ${(r.crudo || "").trim()}`,
+          `SE MOSTRÓ: ${r.mostrado || "(nada)"}`,
+          "",
+        ].join("\n")).join("\n");
+        return new Response(texto || "(el registro está vacío)", {
+          headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+        });
+      }
       if (url.pathname === "/api/olvidar" && request.method === "POST") {
         await olvidar(env);
         return json({ ok: true });
@@ -359,8 +374,13 @@ async function pagina(request, env, ctx) {
         estado.historia = historia;
         await guardarEstado(env, estado);
       }
+      await registrar(env, {
+        id: Date.now(), acto, transcripcion: interpretar(crudo).transcripcion, crudo,
+        mostrado: respuestaTotal, evento: historia.revelado && interpretar(crudo).revelacion ? "revelación" : (fallo ? "falló" : ""),
+      });
     } catch (err) {
       console.error("oráculo:", err);
+      await registrar(env, { id: Date.now(), acto, transcripcion: "", crudo, mostrado: "", evento: "error: " + String(err?.message || err).slice(0, 200) });
       await enviar({ t: "error", mensaje: excusa(err) });
     } finally {
       await enviar({ t: "fin" });
@@ -456,6 +476,17 @@ const FUGA = new RegExp([
 ].join("|"), "i");
 // Oraciones que describen la página en vez de responder: se saltean
 const DESCRIPCION = /(la imagen|esta imagen|en la imagen|la página muestra|un saludo elegante|el texto dice|está escrito|la letra (es|está|parece)|tu letra|caligraf[ií]a|dif[ií]cil de (leer|entender)|cuesta leer|puedo (entender|leer|descifrar)|logro (leer|entender)|alcanzo a leer|(se )?intenta(s)? decir|quieres decir|creo que (dice|dices|escribiste|pregunta)|parece (que )?(dice|decir|escribiste)|escribiste|has escrito|me preguntas? ["“«]|preguntas ["“«])/i;
+
+async function registrar(env, entrada) {
+  try {
+    const registro = (await env.DIARIO.get("registro", "json")) || [];
+    registro.push(entrada);
+    while (registro.length > 500) registro.shift();
+    await env.DIARIO.put("registro", JSON.stringify(registro));
+  } catch (e) {
+    console.error("no se pudo registrar", e);
+  }
+}
 
 function interpretar(crudo) {
   let texto = String(crudo || "").trim();

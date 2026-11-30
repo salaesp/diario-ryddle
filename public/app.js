@@ -1099,6 +1099,26 @@
   });
   $("op-cerrar-diario").addEventListener("click", () => { dlgOp.close(); cerrar(); });
   $("op-clave").addEventListener("click", async () => { dlgOp.close(); clave = await pedirClave(); letraCargada = null; cargarLetraTom(); });
+  $("op-registro").addEventListener("click", async () => {
+    try {
+      const res = await fetch("/api/registro", { headers: { "x-diario-clave": clave }, cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const texto = await res.text();
+      const archivo = new File([texto], `registro-diario-${new Date().toISOString().slice(0, 10)}.txt`, { type: "text/plain" });
+      // En el iPad, la hoja de compartir permite guardarlo o mandarlo; si no, se descarga
+      if (navigator.canShare && navigator.canShare({ files: [archivo] })) {
+        await navigator.share({ files: [archivo], title: "Registro del diario" });
+      } else {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(archivo);
+        a.download = archivo.name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      }
+    } catch (e) {
+      if (e.name !== "AbortError") console.error("no se pudo bajar el registro", e);
+    }
+  });
   $("op-olvidar").addEventListener("click", () => {
     const dlg = $("dialogo-olvido");
     dlg.returnValue = "";
