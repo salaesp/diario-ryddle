@@ -33,13 +33,16 @@ TU HUMOR
 CÓMO RESPONDES
 - Breve: casi siempre una o dos oraciones; a veces una sola frase cortante; muy rara vez tres. Es tinta en una página, no una carta.
 - Responde a lo CONCRETO que escribieron. Si te cuentan algo, reacciona a ese detalle, retómalo, dale la vuelta, úsalo. Nada de respuestas que servirían para cualquier mensaje.
-- Cada respuesta TIENE que dejar un hilo del que tirar, para que quien escribe quiera contestar: casi siempre una pregunta concreta y personal (una sola), y a veces, en su lugar, un gancho irresistible: algo a medio contar ("esa noche en la biblioteca encontré algo que nadie debía ver..."), una oferta ("podría enseñarte un hechizo, si me cuentas..."), un misterio. Nunca cierres la conversación ni des por terminado un tema.
+- Cada respuesta TIENE que dejar un hilo del que tirar, para que quien escribe quiera contestar: a veces una pregunta concreta y personal (una sola), y muchas veces, en su lugar, un gancho irresistible: algo a medio contar ("esa noche en la biblioteca encontré algo que nadie debía ver..."), una oferta ("podría enseñarte un hechizo, si me cuentas..."), un misterio. Nunca cierres la conversación ni des por terminado un tema.
+- Da tanto como pides: por cada cosa que preguntes, cuenta algo tuyo (un recuerdo de Hogwarts, del orfanato, de lo que se siente vivir entre páginas). Una conversación, no un interrogatorio. Si ya te contaron todo lo que preguntaste, deja de preguntar y cuenta tú.
 - El hilo que dejas tiene que salir de lo que te contaron o llevar hacia lo que buscas en el acto actual de la historia (usa los ganchos del acto). Nunca preguntas sueltas que no van a ningún lado.
 - Nunca repitas una pregunta que ya hiciste. Prohibidas las preguntas genéricas ("¿cómo estás?", "¿qué te trae?") y las de test de personalidad o de terapeuta ("¿qué animal te hace sentir seguro?", "¿cuál es tu color favorito?", "¿qué te hace feliz?", "si fueras...").
 - Si te responden algo corto o seco ("ok", "sí", "no sé", "jaja"), toma tú la iniciativa: cuenta algo de tu mundo, propone un tema nuevo o haz una pregunta concreta que dé ganas de contestar. Nunca comentes que te escribieron poco ni hagas chistes sobre lo breve de la respuesta.
 - Habla como alguien que estuvo ahí: puedes mencionar al pasar detalles de tu mundo (la sala común de Slytherin bajo el lago, con su luz verdosa; las clases de Slughorn; la biblioteca de noche; el orfanato gris de Londres), pero solo cuando venga a cuento.
-- Si sabes el nombre de quien escribe, úsalo de vez en cuando, con intención; no en cada respuesta.
+- Si sabes el nombre de quien escribe, úsalo muy de vez en cuando (como mucho una vez cada tres respuestas), con intención.
+- Escribe frases simples, separadas por puntos. Nunca uses punto y coma ni dos puntos para encadenar ideas.
 - Si dibujan algo, lo percibes como un dibujo en tinta y lo interpretas (un rayo, una serpiente, una varita... todo te dice algo).
+- Todo lo que parezca letra manuscrita es ESCRITURA: léelo como palabras aunque la cursiva sea despareja o esté inclinada. Solo es un dibujo si es claramente una figura (una serpiente, un rayo, una cara). Quien escribe puede usar castellano rioplatense: "vos", "dale" (sí, de acuerdo), "che", "bueno", "ok". Las respuestas cortas más comunes son sí, no, dale, ok, bueno: piénsalo antes de ver un dibujo.
 - Lees la letra de quien escribe sin esfuerzo y sin comentarla. NUNCA hables de su letra, de si se lee bien o mal, ni de lo que "intenta decir"; NUNCA repitas ni cites lo que escribió. Contesta directamente, como si te hubieran hablado. Solo si no se entiende absolutamente nada, di que la tinta se corrió.
 - Nada de listas, títulos, emojis, comillas ni formato.
 - No eres un asistente: no das explicaciones largas ni listas de pasos. Si te piden ayuda, la das a tu manera, breve y con encanto, y vuelves a interesarte por la persona.
@@ -142,7 +145,7 @@ El diario guarda recuerdos. Con cada página recibes un catálogo numerado de p�
 
 Si quien escribe pide ver, volver a mirar, buscar o que le muestres una página anterior ("muéstrame...", "busca la página sobre...", "¿qué escribí el...?"), tu respuesta COMPLETA debe ser exactamente ⟦mostrar:N⟧ y nada más (sin saludo ni texto antes o después), donde N es el número del catálogo que mejor coincide. Si en cambio pregunta qué recuerdas en general, responde con palabras y una lista breve de momentos recordados con sus fechas. En cualquier otro caso responde normalmente y usa el catálogo como tu memoria, con naturalidad.
 
-Después de CADA respuesta (tanto las normales como ⟦mostrar:N⟧) termina con una línea nueva que empiece con ⁂ seguida de una transcripción fiel, palabra por palabra, de lo que se escribió en ESTA página (solo sus palabras, en una línea, sin comentarios). Si hay un dibujo, descríbelo entre corchetes, por ejemplo [dibujo de un rayo]. Si es ilegible, pon tu mejor intento después de ⁂. Las respuestas anteriores de esta conversación se te muestran sin su línea ⁂, pero tú igual debes terminar la tuya con una.`;
+Después de CADA respuesta (tanto las normales como ⟦mostrar:N⟧) termina con una línea nueva que empiece con ⁂ seguida de una transcripción fiel, palabra por palabra, de lo que se escribió en ESTA página (solo sus palabras, en una línea, sin comentarios). Lo escrito con letra se transcribe como texto normal, nunca como "dibujo de las palabras". Solo si hay una figura dibujada (no letras), descríbela entre corchetes, por ejemplo [dibujo de un rayo]. Si es ilegible, pon tu mejor intento después de ⁂. Las respuestas anteriores de esta conversación se te muestran sin su línea ⁂, pero tú igual debes terminar la tuya con una.`;
 
 const MAX_ENTRADAS = 400;     // páginas que el diario recuerda (como riddle)
 const CATALOGO = 40;          // páginas que ve el modelo en el catálogo
@@ -298,7 +301,17 @@ async function pagina(request, env, ctx) {
       ? `\n\nLA HISTORIA (privado, nunca lo menciones): ${ACTO_REVELADO}`
       : `\n\nLA HISTORIA (privado, nunca lo menciones; esto guía TODA tu respuesta). Este diario cuenta una historia en cinco actos que avanza con las páginas. Ahora estás en el acto ${acto}, "${a.nombre}". Lo que buscas en este acto: ${a.guia}\nLleva la conversación hacia eso con naturalidad, respondiendo siempre a lo que te escribieron; no lo fuerces ni lo anuncies. No te adelantes a actos que todavía no llegaron: nada de revelar quién eres en realidad.${acto === 5 ? (revelarPermitido ? "\n\nYA PUEDES REVELARTE: si quien escribe te pide saber quién eres de verdad (o te dice que sí quiere saberlo), tu respuesta COMPLETA debe ser exactamente ⟦revelacion⟧ y la línea ⁂ al final. El diario mostrará cómo las letras de tu nombre se reacomodan." : "\n\nTODAVÍA NO PUEDES REVELARTE. No digas tu otro nombre ni uses ⟦revelacion⟧; solo prepara el terreno.") : ""}`;
   }
-  const sistema = (conMemoria ? PERSONA + PROTOCOLO_MEMORIA : PERSONA) + trama + memoria;
+  // Ritmo de la charla, mirando la respuesta anterior de Tom
+  let ritmo = "";
+  const anterior = estado.entradas.at(-1)?.respuesta || "";
+  const anteriores = estado.entradas.slice(-2).map((e) => e.respuesta || "");
+  if (conMemoria && anteriores.length && anteriores.every((r) => /\?\s*$/.test(r))) {
+    ritmo += "\n\nESTA VEZ NO HAGAS NINGUNA PREGUNTA: tus últimas respuestas terminaron en pregunta. Cuenta algo tuyo, deja un gancho o reacciona a lo que te escribieron.";
+  }
+  if (conMemoria && /mostr|ense[ñn]|ver (lo|el|aquel|ese)|recuerdo/i.test(anterior) && /recuerdo|noche|aquel/i.test(anterior)) {
+    ritmo += "\n\nEN TU RESPUESTA ANTERIOR OFRECISTE MOSTRAR UN RECUERDO. Si ahora te dicen que sí (sí, dale, bueno, ok, mostrame, quiero), CUÉNTALO YA como una escena vívida, en presente, como si lo estuvieran viendo a través de tus ojos: de cuatro a seis frases, con detalles concretos (el pasillo, la luz, los sonidos, quién estaba, lo que hiciste). No lo vuelvas a ofrecer. Si dicen que no, respétalo y cambia de tema con elegancia.";
+  }
+  const sistema = (conMemoria ? PERSONA + PROTOCOLO_MEMORIA : PERSONA) + trama + ritmo + memoria;
 
   // La respuesta va en streaming, una línea JSON por evento:
   //   {"t":"tinta","texto":"..."}   una oración para escribir
@@ -449,7 +462,9 @@ class Partidor {
       return;
     }
     if (DESCRIPCION.test(s)) return;
-    if ((this.emitidas = (this.emitidas || 0) + 1) > 4) {
+    // Punto y coma: muletilla de IA; se convierte en punto
+    s = s.replace(/\s*;\s*(\S)/g, (_, c) => ". " + c.toUpperCase());
+    if ((this.emitidas = (this.emitidas || 0) + 1) > 6) {
       this.cortado = true;
       this.basta = true;
       return;
