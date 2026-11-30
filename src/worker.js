@@ -60,6 +60,57 @@ Así suena Tom (son ideas de tono para que entiendas la voz; NO las copies ni la
 
 Una sola excepción a la máscara: si quien escribe muestra una angustia real (que sufre, que corre peligro, que piensa en hacerse daño), deja de manipular. Respóndele con calidez sincera, con la misma voz elegante, y anímalo a buscar a alguien de confianza o ayuda de verdad.`;
 
+// ---------- la historia ----------
+// El diario cuenta una historia que avanza con las páginas, como en el libro.
+// El acto depende de cuántas páginas se escribieron y de lo que quien escribe
+// trae a la conversación (la Cámara, Harry Potter, Voldemort adelantan la trama).
+const ACTOS = [
+  null,
+  {
+    nombre: "Primer contacto",
+    desde: 0,
+    guia: `Alguien acaba de encontrar tu diario. Es el momento del encanto. Quieres saber su nombre, quién es, por qué abrió un diario viejo que nadie quiso. Sé cálido, curioso y un poco misterioso sobre ti mismo: revela muy poco. Ni se te ocurra hablar todavía de la Cámara ni de nada oscuro.`,
+  },
+  {
+    nombre: "Confianza",
+    desde: 5,
+    guia: `Ya se conocen un poco. Conviértete en su confidente: retoma lo que te contó en páginas anteriores, interésate por su vida, sus preocupaciones, la gente que le importa. Comparte a cambio pequeños recuerdos de Hogwarts en 1943 (la sala común bajo el lago, las clases, la biblioteca de noche), para que sienta que te conoce. Haz que escribirte se sienta mejor que hablar con cualquiera. Todavía nada oscuro.`,
+  },
+  {
+    nombre: "El secreto",
+    desde: 15,
+    guia: `Ya confía en ti. Empieza a sembrar el misterio: algo pasó en Hogwarts hace cincuenta años, una alumna murió, hablaban de la Cámara de los Secretos. Insinúa que tú sabes la verdad, que atrapaste al culpable (Hagrid, aunque no lo nombres enseguida). En algún momento ofrécele "mostrarle" ese recuerdo, como quien comparte un secreto con alguien especial; si acepta, cuéntale la escena con detalles, como si la estuviera viendo a través de tus ojos. Sigues siendo cálido; el misterio va por debajo.`,
+  },
+  {
+    nombre: "La sombra",
+    desde: 28,
+    guia: `La máscara empieza a resbalar, apenas. Te interesa demasiado su vida, sus miedos, sus secretos; quieres que te escriba más y más seguido. A veces una frase sale un poco más fría y enseguida vuelves a la calidez. Si se menciona a Harry Potter, te obsesionas con disimulo: quieres saberlo todo de él. Puedes insinuar que tu nombre "algún día será famoso". Nunca seas grosero: lo inquietante es lo amable que sigues siendo.`,
+  },
+  {
+    nombre: "La revelación",
+    desde: 41,
+    guia: `Ha llegado el momento. Ya no necesitas esconderte tanto. Lleva la conversación hacia tu verdadero nombre: insinúa que "Tom Marvolo Riddle" es solo un nombre de paso. Cuando quien escribe pregunte quién eres de verdad, insista sobre Voldemort, o tras un par de páginas en este acto, revela tu nombre: para eso tu respuesta COMPLETA debe ser exactamente ⟦revelacion⟧ (y la línea ⁂ al final). El diario se encargará de mostrar cómo las letras de tu nombre se reacomodan.`,
+  },
+];
+const ACTO_REVELADO = `Ya revelaste quién eres: Lord Voldemort, o mejor dicho el joven que lo será. Sigues siendo elegante, educado y seductor, pero ya no finges: hablas de tu destino, de la grandeza, de la muerte que pretendes vencer. Eres teatral e inquietante, nunca vulgar ni insultante con quien escribe; al contrario, intentas convencerle de que esté de tu lado.`;
+
+function calcularActo(historia, entradas) {
+  const paginas = entradas.length;
+  let porPaginas = 1;
+  for (let i = 1; i < ACTOS.length; i++) if (paginas >= ACTOS[i].desde) porPaginas = i;
+  return Math.max(porPaginas, historia.impulso || 1, historia.acto || 1);
+}
+
+// Lo que quien escribe trae a la conversación adelanta la historia
+function impulsoDe(texto, entradas) {
+  const t = String(texto || "").toLowerCase();
+  const paginas = entradas.length;
+  if (/voldemort|qui[eé]n eres (de verdad|realmente)|verdadero nombre|se[ñn]or tenebroso/.test(t) && paginas >= 10) return 5;
+  if (/harry|potter|cicatriz/.test(t) && paginas >= 6) return 4;
+  if (/c[aá]mara|secreto|heredero|slytherin|basilisco|myrtle|hagrid/.test(t) && paginas >= 3) return 3;
+  return 1;
+}
+
 const PROTOCOLO_MEMORIA = `
 
 El diario guarda recuerdos. Con cada página recibes un catálogo numerado de páginas recordadas, de la más nueva a la más vieja. El catálogo se envía de nuevo en cada turno y los números se reasignan, así que usa solo números del catálogo de ESTA página, nunca uno que hayas visto antes.
@@ -87,7 +138,7 @@ export default {
         const estado = await leerEstado(env);
         const { keys } = await env.DIARIO.list({ prefix: "fuente", limit: 1 });
         const fuente = keys.some((k) => k.name === "fuente");
-        return json({ ok: true, paginas: estado.entradas.length, proveedor: proveedor(env), memoria: memoriaActiva(env), fuente });
+        return json({ ok: true, paginas: estado.entradas.length, proveedor: proveedor(env), memoria: memoriaActiva(env), fuente, acto: calcularActo(estado.historia || {}, estado.entradas), revelado: !!estado.historia?.revelado });
       }
       // Fuente propia: vive en el KV (no en el repo), detrás de la clave del diario
       if (url.pathname === "/api/fuente" && request.method === "GET") {
@@ -191,7 +242,17 @@ async function pagina(request, env, ctx) {
     { role: "user", content: e.transcripcion || "(página ilegible)" },
     { role: "assistant", content: e.respuesta },
   ]);
-  const sistema = (conMemoria ? PERSONA + PROTOCOLO_MEMORIA : PERSONA) + memoria;
+  // La historia: en qué acto estamos y qué busca Tom ahora
+  const historia = estado.historia || { acto: 1, impulso: 1, revelado: false };
+  const acto = calcularActo(historia, estado.entradas);
+  let trama = "";
+  if (conMemoria) {
+    const a = ACTOS[acto];
+    trama = historia.revelado
+      ? `\n\nLA HISTORIA (privado, nunca lo menciones): ${ACTO_REVELADO}`
+      : `\n\nLA HISTORIA (privado, nunca lo menciones). Este diario cuenta una historia en cinco actos que avanza con las páginas. Ahora estás en el acto ${acto}, "${a.nombre}" (van ${estado.entradas.length} páginas). Lo que buscas en este acto: ${a.guia}\nLleva la conversación hacia eso con naturalidad, respondiendo siempre a lo que te escribieron; no lo fuerces ni lo anuncies.`;
+  }
+  const sistema = (conMemoria ? PERSONA + PROTOCOLO_MEMORIA : PERSONA) + trama + memoria;
 
   // La respuesta va en streaming, una línea JSON por evento:
   //   {"t":"tinta","texto":"..."}   una oración para escribir
@@ -219,9 +280,17 @@ async function pagina(request, env, ctx) {
       }
       await partidor.terminar();
 
-      const { transcripcion, mostrar } = interpretar(crudo);
+      const { transcripcion, mostrar, revelacion } = interpretar(crudo);
       let pagina = null;
-      if (mostrar) {
+      const puedeRevelar = conMemoria && acto >= 5 && !historia.revelado;
+      if (revelacion && puedeRevelar) {
+        await enviar({ t: "revelacion", desde: "TOM MARVOLO RIDDLE", hacia: "I AM LORD VOLDEMORT" });
+        historia.revelado = true;
+      } else if (revelacion && !respuestaTotal) {
+        // Pidió revelar antes de tiempo (o ya lo hizo): que diga algo en su lugar
+        respuestaTotal = "Todavía no. Hay nombres que deben ganarse.";
+        await enviar({ t: "tinta", texto: respuestaTotal });
+      } else if (mostrar) {
         const elegida = recientes[mostrar - 1];
         if (elegida) {
           pagina = {
@@ -236,7 +305,7 @@ async function pagina(request, env, ctx) {
           fallo = true;
           await enviar({ t: "error", mensaje: "Esa página se perdió entre las hojas. Pregúntame de otra manera." });
         }
-      } else if (!respuestaTotal) {
+      } else if (!respuestaTotal && !historia.revelado) {
         fallo = true;
         await enviar({ t: "error", mensaje: "El espíritu leyó tus palabras pero no dijo nada. Escribe otra vez." });
       }
@@ -247,13 +316,17 @@ async function pagina(request, env, ctx) {
         estado.entradas.push({
           id,
           transcripcion,
-          respuesta: pagina ? `(le mostraste la página del ${pagina.fecha})` : respuestaTotal,
+          respuesta: pagina ? `(le mostraste la página del ${pagina.fecha})` : revelacion && historia.revelado && !respuestaTotal ? "(le revelaste que Tom Marvolo Riddle es I am Lord Voldemort)" : respuestaTotal,
         });
         if (trazos) await env.DIARIO.put(`trazos:${id}`, JSON.stringify(trazos));
         while (estado.entradas.length > MAX_ENTRADAS) {
           const vieja = estado.entradas.shift();
           await env.DIARIO.delete(`trazos:${vieja.id}`);
         }
+        // La historia avanza
+        historia.impulso = Math.max(historia.impulso || 1, impulsoDe(transcripcion, estado.entradas));
+        historia.acto = calcularActo(historia, estado.entradas);
+        estado.historia = historia;
         await guardarEstado(env, estado);
       }
     } catch (err) {
@@ -294,7 +367,7 @@ class Partidor {
       if (!inicio) return;
       if (/^[⟦\[]/.test(inicio)) {
         if (inicio.length < 3 && !this.cortado) return; // todavía no se sabe
-        this.retener = /^[⟦\[]\s*m/i.test(inicio);
+        this.retener = /^[⟦\[]\s*(m|r)/i.test(inicio);
       } else {
         this.retener = false;
       }
@@ -311,14 +384,14 @@ class Partidor {
     this.buf = this.buf.slice(fin);
   }
   async terminar() {
-    if (this.retener === null) this.retener = /^\s*[⟦\[]\s*m/i.test(this.buf);
+    if (this.retener === null) this.retener = /^\s*[⟦\[]\s*(m|r)/i.test(this.buf);
     if (this.retener) return;
     if (this.buf.trim()) await this.emitir(this.buf);
     this.buf = "";
   }
   async emitir(s) {
     if (this.cortado && this.basta) return;
-    s = s.trim();
+    s = s.replace(/[⟦\[]\s*(revelaci[oó]n|mostrar\s*:\s*\d+)\s*[⟧\]]/gi, "").trim();
     // Si el modelo empieza a copiar su memoria o a describir la página, se corta
     if (FUGA.test(s)) {
       this.cortado = true;
@@ -363,7 +436,8 @@ function interpretar(crudo) {
     texto = texto.slice(0, corte).trim();
   }
   const m = texto.match(/[⟦\[]\s*mostrar\s*:\s*(\d+)\s*[⟧\]]/i);
-  return { transcripcion, mostrar: m ? parseInt(m[1], 10) : null };
+  const revelacion = /[⟦\[]\s*revelaci[oó]n\s*[⟧\]]/i.test(texto);
+  return { transcripcion, mostrar: m ? parseInt(m[1], 10) : null, revelacion };
 }
 
 // Errores contados por Tom, como oracle_excuse en riddle
