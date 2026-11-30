@@ -87,6 +87,144 @@
     });
   }
 
+  // Lo contrario de beber: la tinta brota del papel y se embebe, como en la
+  // película. `dibujar(ctx)` pinta el contenido nuevo en un lienzo aparte.
+  // Devuelve { promesa, cancelar }.
+  function embeber(canvas, dibujar, { etapas = 14, intervalo = 45, celda = 4 } = {}) {
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width, h = canvas.height;
+    const off = document.createElement("canvas");
+    off.width = w; off.height = h;
+    const octx = off.getContext("2d", { willReadFrequently: true });
+    octx.setTransform(ctx.getTransform());
+    dibujar(octx);
+    const nuevo = octx.getImageData(0, 0, w, h).data;
+
+    // Región y píxeles del contenido nuevo
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let p = 0, i = 3; i < nuevo.length; i += 4, p++) {
+      if (!nuevo[i]) continue;
+      const x = p % w, y = (p / w) | 0;
+      if (x < x0) x0 = x; if (x > x1) x1 = x;
+      if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    let fin;
+    const promesa = new Promise((r) => { fin = r; });
+    if (x1 < 0) { fin(); return { promesa, cancelar() {} }; }
+    const rw = x1 - x0 + 1, rh = y1 - y0 + 1;
+    const base = ctx.getImageData(x0, y0, rw, rh);
+    const fondo = new Uint8ClampedArray(base.data);
+    const salida = base.data;
+    const escala = celda * (window.devicePixelRatio || 1);
+    const umbral = new Float32Array(rw * rh);
+    for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) {
+      umbral[y * rw + x] = 0.65 * ruido(x + x0, y + y0, escala) + 0.35 * hash(x + x0 + 31, y + y0 + 977);
+    }
+
+    let etapa = 0, reloj = null, cancelado = false;
+    const paso = () => {
+      if (cancelado) return;
+      etapa++;
+      const t = etapa / etapas;
+      for (let y = 0; y < rh; y++) {
+        for (let x = 0; x < rw; x++) {
+          const k = y * rw + x, j = k * 4;
+          const src = ((y + y0) * w + (x + x0)) * 4;
+          const a = nuevo[src + 3];
+          if (!a) continue;
+          // Cada grano aparece cuando le toca y se oscurece de a poco
+          const f = Math.max(0, Math.min(1, (t * 1.4 - umbral[k]) * 2.5));
+          const sa = (a / 255) * f;
+          const da = fondo[j + 3] / 255;
+          const oa = sa + da * (1 - sa);
+          if (oa <= 0) continue;
+          for (let c = 0; c < 3; c++) {
+            salida[j + c] = (nuevo[src + c] * sa + fondo[j + c] * da * (1 - sa)) / oa;
+          }
+          salida[j + 3] = oa * 255;
+        }
+      }
+      ctx.putImageData(base, x0, y0);
+      if (etapa < etapas) reloj = setTimeout(paso, intervalo);
+      else {
+        // Estado final exacto
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.drawImage(off, 0, 0);
+        ctx.restore();
+        fin();
+      }
+    };
+    paso();
+    return {
+      promesa,
+      cancelar() { cancelado = true; clearTimeout(reloj); fin(); },
+    };
+  }
+
+  // Papel viejo: grano, fibras, manchas de humedad, puntos de óxido y bordes
+  // gastados. Se genera una vez por tamaño de pantalla.
+  function pintarPapel(canvas, w, h, semilla = 7) {
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    const img = ctx.createImageData(w, h);
+    const d = img.data;
+    const base = [228, 211, 176];
+    const rnd = (n) => hash(n * 7919 + semilla, n * 104729 + semilla);
+    // Manchas grandes (humedad, dedos, té) y puntos de óxido
+    const manchas = [];
+    for (let i = 0; i < 9; i++) manchas.push({ x: rnd(i) * w, y: rnd(i + 50) * h, r: (0.08 + rnd(i + 99) * 0.22) * Math.max(w, h), f: 0.04 + rnd(i + 7) * 0.07 });
+    const oxido = [];
+    for (let i = 0; i < 40; i++) oxido.push({ x: rnd(i + 300) * w, y: rnd(i + 400) * h, r: 1 + rnd(i + 500) * 5, f: 0.08 + rnd(i + 600) * 0.22 });
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let v = 0;
+        v += (ruido(x, y, 180) - 0.5) * 0.10;          // nubes grandes de color
+        v += (ruido(x + 999, y, 40) - 0.5) * 0.06;     // irregularidad media
+        v += (ruido(x * 0.25, y * 6, 3) - 0.5) * 0.025; // fibras horizontales
+        v += (hash(x, y) - 0.5) * 0.045;               // grano fino
+        for (const m of manchas) {
+          const dd = Math.hypot(x - m.x, y - m.y) / m.r;
+          if (dd < 1) v -= m.f * (1 - dd * dd) * (0.6 + 0.4 * ruido(x, y, 25));
+        }
+        for (const o of oxido) {
+          const dd = Math.hypot(x - o.x, y - o.y) / o.r;
+          if (dd < 1) v -= o.f * (1 - dd);
+        }
+        // Bordes gastados y más oscuros
+        const bx = Math.min(x, w - x) / w, by = Math.min(y, h - y) / h;
+        const borde = Math.min(bx, by);
+        v -= Math.max(0, 0.09 - borde) * 1.6 * (0.7 + 0.6 * ruido(x, y, 12));
+        const i = (y * w + x) * 4;
+        // Lo oscuro tira a marrón, no a gris
+        d[i] = base[0] * (1 + v);
+        d[i + 1] = base[1] * (1 + v * 1.15);
+        d[i + 2] = base[2] * (1 + v * 1.5);
+        d[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
+  // Textura de tinta despareja: le saca un poco de opacidad, en grumos
+  function texturaTinta(ctx, w, h) {
+    const t = document.createElement("canvas");
+    t.width = 256; t.height = 256;
+    const tc = t.getContext("2d");
+    const img = tc.createImageData(256, 256);
+    for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+      const a = 0.55 * ruido(x, y, 6) + 0.45 * hash(x + 5, y + 9);
+      img.data[(y * 256 + x) * 4 + 3] = Math.max(0, a - 0.35) * 130;
+    }
+    tc.putImageData(img, 0, 0);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.fillStyle = ctx.createPattern(t, "repeat");
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  }
+
   function cancelarBeber(canvas) {
     const e = bebiendo.get(canvas);
     if (e) e.cancelado = true;
@@ -199,14 +337,16 @@
   // Convierte una línea de texto en trazos de lapicera (coordenadas CSS)
   function trazosDeLinea(texto, fuente, fs, x, base, escala) {
     const ctxM = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
-    ctxM.font = `${fs * escala}px ${fuente}`;
+    // `fuente` puede ser el nombre CSS o una función tamaño -> font completo (para itálicas)
+    const css = (px) => (typeof fuente === "function" ? fuente(px) : `${px}px ${fuente}`);
+    ctxM.font = css(fs * escala);
     const ancho = Math.ceil(ctxM.measureText(texto).width + fs * escala * 1.2);
     const alto = Math.ceil(fs * escala * 2.4);
     const baseL = fs * escala * 1.5;
     const pad = fs * escala * 0.4;
     const c = ctxM.canvas;
     c.width = ancho; c.height = alto;
-    ctxM.font = `${fs * escala}px ${fuente}`;
+    ctxM.font = css(fs * escala);
     ctxM.fillStyle = "#000";
     ctxM.fillText(texto, pad, baseL);
     const d = ctxM.getImageData(0, 0, ancho, alto).data;
@@ -287,5 +427,5 @@
     return l;
   }
 
-  window.Mano = { beber, cancelarBeber, trazosDeLinea, escribirTrazos, largoDe };
+  window.Mano = { beber, embeber, pintarPapel, texturaTinta, cancelarBeber, trazosDeLinea, escribirTrazos, largoDe };
 })();

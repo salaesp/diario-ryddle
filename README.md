@@ -21,19 +21,29 @@ Replica su comportamiento:
 | Tocás con cinco dedos | Se cierra el diario |
 | Algo falla | Tom explica el problema en personaje, en la página |
 
-### La mano de Tom
+### La letra de Tom
 
-Como en riddle, la respuesta no se "revela": el texto se rasteriza, se adelgaza
-a 1 px con Zhang-Suen y el esqueleto se recorre como trazos de lapicera
-ordenados de izquierda a derecha (`public/mano.js`). Por eso parece escrito con
-pluma. La letra se elige en las opciones:
+Por defecto la respuesta **aparece de golpe**, como en la película: cada oración
+brota entera del papel, como tinta que se embebe. En las opciones se puede
+cambiar al modo **trazo a trazo** de riddle, donde el texto se adelgaza a 1 px
+con Zhang-Suen y se recorre como trazos de pluma (`public/mano.js`).
 
-- **La Belle Aurore** (por defecto): cursiva antigua, la más parecida al diario de la película
-- **Cedarville Cursive**
-- **Dancing Script**: la que usa riddle
+No hay una fuente oficial del diario (en la película está escrito con pluma de
+punta ancha). Estas son libres (SIL OFL) y se eligen en las opciones:
 
-No hay una fuente oficial del diario de Tom (en la película está escrito a
-mano); estas tres son libres (SIL OFL).
+- **Jim Nightshade** (por defecto): la más parecida a la de la película
+- **Fondamento**: itálica cancilleresca de punta ancha
+- **Felipa**, **La Belle Aurore**, **Cedarville Cursive**, **Dancing Script** (la de riddle)
+
+El papel se genera al abrir el diario: grano, fibras, manchas de humedad,
+puntos de óxido y bordes gastados.
+
+### La personalidad
+
+El prompt (`src/worker.js`) describe a Tom con detalle: el prefecto encantador
+de 1943, calculador, que halaga, pregunta, recuerda y ofrece secretos a cambio
+de confianza, con la amenaza siempre debajo de la superficie. Los modelos
+chicos actúan peor; si Tom suena genérico, probá con Claude o Gemini.
 
 ## Cómo funciona
 
@@ -110,9 +120,9 @@ palma, cerrar el diario, cambiar la clave y borrar la memoria.
 src/worker.js        API, prompt, memoria, streaming y proveedores
 public/index.html    tapa, página y diálogos
 public/app.js        lápiz, goma, gestos, respuesta, recuerdos y guía
-public/mano.js       la tinta que se disuelve y la mano de Tom (esqueleto → trazos)
+public/mano.js       tinta que se bebe y que brota, la mano de Tom y el papel viejo
 public/styles.css
-public/fonts/        La Belle Aurore, Cedarville Cursive, Dancing Script (OFL)
+public/fonts/        las fuentes de la letra de Tom (OFL)
 wrangler.jsonc       configuración de Cloudflare
 ```
 

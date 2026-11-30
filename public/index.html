@@ -11,7 +11,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icon.svg">
-  <link rel="preload" href="/fonts/LaBelleAurore.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="/fonts/JimNightshade-Regular.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -23,6 +23,7 @@
 
   <!-- Página -->
   <main id="pagina" class="pagina oculta">
+    <canvas id="lienzo-papel"></canvas>
     <canvas id="lienzo-respuesta"></canvas>
     <canvas id="lienzo-recuerdo"></canvas>
     <canvas id="lienzo-tinta"></canvas>
@@ -36,12 +37,21 @@
       <h2>Opciones</h2>
       <label>Letra del diario
         <select id="op-fuente">
+          <option value="nightshade">Jim Nightshade</option>
+          <option value="fondamento">Fondamento</option>
+          <option value="felipa">Felipa</option>
           <option value="aurore">La Belle Aurore</option>
           <option value="cedarville">Cedarville Cursive</option>
           <option value="dancing">Dancing Script (la de riddle)</option>
         </select>
       </label>
-      <label>Velocidad de la pluma
+      <label>Cómo aparece la respuesta
+        <select id="op-modo">
+          <option value="aparecer">De golpe, como en la película</option>
+          <option value="pluma">Trazo a trazo, como en riddle</option>
+        </select>
+      </label>
+      <label>Velocidad de la pluma (modo trazo a trazo)
         <input type="range" id="op-velocidad" min="0.3" max="2.5" step="0.1">
       </label>
       <label>Espera antes de leer (segundos)

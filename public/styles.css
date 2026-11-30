@@ -1,4 +1,20 @@
 @font-face {
+  font-family: "Jim Nightshade";
+  src: url("/fonts/JimNightshade-Regular.ttf") format("truetype");
+  font-display: block;
+}
+@font-face {
+  font-family: "Fondamento";
+  src: url("/fonts/Fondamento-Italic.ttf") format("truetype");
+  font-style: italic;
+  font-display: block;
+}
+@font-face {
+  font-family: "Felipa";
+  src: url("/fonts/Felipa-Regular.ttf") format("truetype");
+  font-display: block;
+}
+@font-face {
   font-family: "La Belle Aurore";
   src: url("/fonts/LaBelleAurore.ttf") format("truetype");
   font-display: block;
@@ -70,8 +86,7 @@ html, body {
   position: fixed;
   inset: 0;
   background:
-    radial-gradient(ellipse at center, rgba(255,250,235,0) 55%, rgba(120,95,55,0.18) 100%),
-    #efe6d2;
+    #e4d3b0;
   touch-action: none;
 }
 .pagina canvas {
@@ -81,7 +96,9 @@ html, body {
   height: 100%;
   touch-action: none;
 }
-#lienzo-respuesta, #lienzo-recuerdo { pointer-events: none; }
+#lienzo-papel, #lienzo-respuesta, #lienzo-recuerdo { pointer-events: none; }
+/* La tinta se apoya sobre el papel, no flota */
+#lienzo-respuesta, #lienzo-recuerdo, #lienzo-tinta { mix-blend-mode: multiply; }
 
 .gota {
   position: absolute;

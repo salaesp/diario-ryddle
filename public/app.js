@@ -7,13 +7,16 @@
 
 (() => {
   "use strict";
-  const { beber, cancelarBeber, trazosDeLinea, escribirTrazos, largoDe } = window.Mano;
+  const { beber, embeber, pintarPapel, texturaTinta, cancelarBeber, trazosDeLinea, escribirTrazos } = window.Mano;
 
   // ---------- configuración ----------
   const TINTA_USUARIO = "#1b2440";
-  const TINTA_DIARIO = "#1d1a2b";
-  const TINTA_DESTENIDA = "rgba(52, 48, 70, 0.42)";
+  const TINTA_DIARIO = "#22160c";
+  const TINTA_DESTENIDA = "rgba(60, 45, 35, 0.45)";
   const FUENTES = {
+    nightshade: { css: '"Jim Nightshade"', escala: 1.15 },
+    fondamento: { css: '"Fondamento"', escala: 0.82, estilo: "italic" },
+    felipa: { css: '"Felipa"', escala: 1.0 },
     aurore: { css: '"La Belle Aurore"', escala: 1.0 },
     cedarville: { css: '"Cedarville Cursive"', escala: 0.95 },
     dancing: { css: '"Dancing Script"', escala: 0.92 },
@@ -25,7 +28,9 @@
     velocidad: guardado.velocidad ?? 1,     // multiplicador de la velocidad de la pluma
     espera: guardado.espera ?? 2.8,         // segundos sin escribir antes de leer
     palma: guardado.palma ?? true,          // ignorar el dedo si hay lápiz
-    fuente: FUENTES[guardado.fuente] ? guardado.fuente : "aurore",
+    fuente: FUENTES[guardado.fuente] ? guardado.fuente : "nightshade",
+    // "aparecer": la oración brota entera, como en la película; "pluma": trazo a trazo, como riddle
+    modo: guardado.modo === "pluma" ? "pluma" : "aparecer",
   };
   let clave = leerLocal("diario.clave", "");
 
@@ -36,6 +41,8 @@
   const cTinta = $("lienzo-tinta");
   const cResp = $("lienzo-respuesta");
   const cRec = $("lienzo-recuerdo");
+  const cPapel = $("lienzo-papel");
+  let papelHecho = "";
   const gota = $("gota");
   const ctxTinta = cTinta.getContext("2d");
   const ctxResp = cResp.getContext("2d");
@@ -70,6 +77,12 @@
       c.getContext("2d").setTransform(DPR, 0, 0, DPR, 0, 0);
     }
     redibujarTinta();
+    // El papel se genera a resolución 1x (es textura; se ve bien escalado)
+    const clave = `${W}x${H}`;
+    if (papelHecho !== clave) {
+      papelHecho = clave;
+      pintarPapel(cPapel, Math.round(W), Math.round(H));
+    }
   }
   window.addEventListener("resize", ajustar);
 
@@ -77,8 +90,29 @@
   function tamFuente() { return Math.max(28, Math.min(56, W / 17)) * fuente().escala; }
   function velocidadPluma() { return (W / 1000) * 0.9 * opciones.velocidad; } // px por ms
 
+  // Fuente CSS completa para un tamaño (algunas son itálicas)
+  function fuenteCss(fs) { return `${fuente().estilo || ""} ${fs}px ${fuente().css}`.trim(); }
+
   function cargarFuente() {
-    return document.fonts.load(`40px ${fuente().css}`).catch(() => {});
+    return document.fonts.load(fuenteCss(40)).catch(() => {});
+  }
+
+  // Pinta renglones de texto de golpe con el efecto de tinta que brota
+  function brotar(canvas, lineas, color, opciones) {
+    return embeber(canvas, (ctx) => {
+      ctx.fillStyle = color;
+      ctx.textBaseline = "alphabetic";
+      for (const l of lineas) {
+        ctx.font = fuenteCss(l.fs);
+        // Renglones apenas torcidos, como escritos a mano
+        ctx.save();
+        ctx.translate(l.x, l.y);
+        ctx.rotate(l.giro || 0);
+        ctx.fillText(l.texto, 0, 0);
+        ctx.restore();
+      }
+      texturaTinta(ctx, ctx.canvas.width, ctx.canvas.height);
+    }, opciones);
   }
 
   // ---------- tapa ----------
@@ -396,7 +430,9 @@
       while (cola.length && miTurno === turno) {
         const plan = cola.shift();
         estado = "respondiendo";
-        escrituraActual = escribirTrazos(ctxResp, plan.trazos, plan.grosor, TINTA_DIARIO, velocidadPluma());
+        escrituraActual = opciones.modo === "pluma"
+          ? escribirTrazos(ctxResp, plan.trazos(), plan.grosor, TINTA_DIARIO, velocidadPluma())
+          : brotar(cResp, plan.lineas, TINTA_DIARIO);
         escribiendo = escrituraActual.promesa;
         await escribiendo;
       }
@@ -414,9 +450,9 @@
           console.warn("la respuesta llegó al final de la página; el resto queda sin escribir");
           return;
         }
-        const plan = planificar(texto, siguienteY, TINTA_DIARIO);
+        const plan = planificar(texto, siguienteY);
         siguienteY = plan.siguienteY;
-        largoTotal += largoDe(plan.trazos);
+        largoTotal += texto.length;
         algo = true;
         cola.push(plan);
         bombear();
@@ -430,8 +466,8 @@
     };
   }
 
-  function partirLineas(texto, css, fs, ancho) {
-    ctxMedir.font = `${fs}px ${css}`;
+  function partirLineas(texto, fs, ancho) {
+    ctxMedir.font = fuenteCss(fs);
     const lineas = [];
     for (const parrafo of String(texto).split(/\n+/)) {
       let linea = "";
@@ -450,33 +486,43 @@
   }
 
   // Como plan_reply: renglones centrados, con un leve vaivén; la primera tanda
-  // queda a un tercio de la página.
-  function planificar(texto, yInicio, _color, fs = tamFuente()) {
-    const css = fuente().css;
+  // queda a un tercio de la página. Los trazos de pluma se calculan solo si hacen falta.
+  function planificar(texto, yInicio, fs = tamFuente()) {
     const margen = Math.max(28, W * 0.08);
-    const lineas = partirLineas(texto, css, fs, W - margen * 2);
+    const lineas = partirLineas(texto, fs, W - margen * 2);
     const lh = fs * 1.3;
     const alto = lh * lineas.length;
     let y = yInicio ?? Math.max(fs * 1.5, (H - alto) / 3 + fs);
-    const todos = [];
-    let grosores = 0;
-    ctxMedir.font = `${fs}px ${css}`;
-    for (const linea of lineas) {
+    ctxMedir.font = fuenteCss(fs);
+    const renglones = lineas.map((linea) => {
       const ancho = ctxMedir.measureText(linea).width;
-      const vaiven = (Math.random() - 0.5) * fs * 0.12;
-      const r = trazosDeLinea(linea, css, fs, (W - ancho) / 2, y + vaiven, 2);
-      todos.push(...r.trazos);
-      grosores += r.grosor;
+      const r = { texto: linea, fs, x: (W - ancho) / 2, y: y + (Math.random() - 0.5) * fs * 0.12, giro: (Math.random() - 0.6) * 0.035 };
       y += lh;
-    }
-    const grosor = Math.max(1.3, Math.min(fs * 0.07, lineas.length ? grosores / lineas.length : 2));
-    return { trazos: todos, grosor, siguienteY: y };
+      return r;
+    });
+    const plan = {
+      lineas: renglones,
+      siguienteY: y,
+      grosor: 2,
+      trazos() {
+        const todos = [];
+        let suma = 0;
+        for (const r of renglones) {
+          const t = trazosDeLinea(r.texto, fuenteCss, fs, r.x, r.y, 2);
+          todos.push(...t.trazos);
+          suma += t.grosor;
+        }
+        plan.grosor = Math.max(1.3, Math.min(fs * 0.07, renglones.length ? suma / renglones.length : 2));
+        return todos;
+      },
+    };
+    return plan;
   }
 
   function quedarYDisolver(largo) {
     estado = "quedando";
-    // Como riddle: 4 s más un poco por cada trazo, hasta 20 s
-    const ms = Math.min(20000, 4000 + largo * 4);
+    // Como riddle: 4 s más un poco según el largo, hasta 20 s
+    const ms = Math.min(20000, 4000 + largo * 80);
     clearTimeout(temporizadorQuedar);
     const miTurno = turno;
     temporizadorQuedar = setTimeout(async () => {
@@ -503,41 +549,49 @@
     ctxRec.clearRect(0, 0, W, H);
     estado = "recuerdo";
     const miTurno = turno;
-
+    const sigue = () => miTurno === turno && estado === "recuerdo";
+    const pluma = opciones.modo === "pluma";
     const fs = tamFuente();
-    const todos = [];
 
     // La fecha, chica y centrada arriba
     const fsFecha = fs * 0.62;
-    ctxMedir.font = `${fsFecha}px ${fuente().css}`;
-    const anchoFecha = ctxMedir.measureText(p.fecha).width;
-    const fecha = trazosDeLinea(p.fecha, fuente().css, fsFecha, (W - anchoFecha) / 2, fsFecha * 2, 2);
-    for (const t of fecha.trazos) todos.push(t.map(([x, y]) => [x, y, fecha.grosor]));
+    ctxMedir.font = fuenteCss(fsFecha);
+    const fecha = { texto: p.fecha, fs: fsFecha, x: (W - ctxMedir.measureText(p.fecha).width) / 2, y: fsFecha * 2 };
 
-    // Tu propia letra, tal como fue escrita
+    // Tu propia letra, tal como fue escrita: siempre se reescribe trazo a trazo
     let abajo = fsFecha * 2.5;
-    for (const t of p.trazos || []) {
-      const pts = t.map(([x, y, pr]) => [x * W, y * W, grosor(pr)]);
-      for (const q of pts) abajo = Math.max(abajo, q[1]);
-      todos.push(pts);
-    }
+    const tuyos = (p.trazos || []).map((t) => t.map(([x, y, pr]) => [x * W, y * W, grosor(pr)]));
+    for (const t of tuyos) for (const q of t) abajo = Math.max(abajo, q[1]);
 
     // La respuesta vieja de Tom, debajo
-    if (p.respuesta && !p.respuesta.startsWith("(")) {
-      const y = Math.min(abajo + fs * 1.6, H - fs * 4);
-      const plan = planificar(p.respuesta, y, null, fs);
-      for (const t of plan.trazos) todos.push(t.map(([x, y2]) => [x, y2, plan.grosor]));
-    }
+    const vieja = p.respuesta && !p.respuesta.startsWith("(")
+      ? planificar(p.respuesta, Math.min(abajo + fs * 1.6, H - fs * 4), fs)
+      : null;
 
     // Se recuerda más rápido de lo que Tom escribe
-    escrituraActual = escribirTrazos(ctxRec, todos, 2, TINTA_DESTENIDA, velocidadPluma() * 2.5, 6);
-    await escrituraActual.promesa;
+    const vel = velocidadPluma() * 2.5;
+    const pasos = [];
+    if (pluma) {
+      const todos = [];
+      const f = trazosDeLinea(fecha.texto, fuenteCss, fecha.fs, fecha.x, fecha.y, 2);
+      for (const t of f.trazos) todos.push(t.map(([x, y]) => [x, y, Math.max(1.2, Math.min(fsFecha * 0.07, f.grosor))]));
+      todos.push(...tuyos);
+      if (vieja) { const tr = vieja.trazos(); for (const t of tr) todos.push(t.map(([x, y]) => [x, y, vieja.grosor])); }
+      pasos.push(() => escribirTrazos(ctxRec, todos, 2, TINTA_DESTENIDA, vel, 6));
+    } else {
+      pasos.push(() => brotar(cRec, [fecha], TINTA_DESTENIDA));
+      if (tuyos.length) pasos.push(() => escribirTrazos(ctxRec, tuyos, 2, TINTA_DESTENIDA, vel, 6));
+      if (vieja) pasos.push(() => brotar(cRec, vieja.lineas, TINTA_DESTENIDA));
+    }
+    for (const paso of pasos) {
+      if (!sigue()) return;
+      escrituraActual = paso();
+      await escrituraActual.promesa;
+    }
     escrituraActual = null;
-    if (miTurno !== turno || estado !== "recuerdo") return;
+    if (!sigue()) return;
     clearTimeout(temporizadorQuedar);
-    temporizadorQuedar = setTimeout(() => {
-      if (miTurno === turno && estado === "recuerdo") despedirPanel();
-    }, 120000);
+    temporizadorQuedar = setTimeout(() => { if (sigue()) despedirPanel(); }, 120000);
   }
 
   // ---------- la guía ----------
@@ -563,24 +617,30 @@
     ctxRec.clearRect(0, 0, W, H);
     estado = "guia";
     const miTurno = turno;
-    const css = fuente().css;
     const sumaK = GUIA.reduce((s, [, k]) => s + k * 1.35, 0);
     const base = Math.min(tamFuente(), (H * 0.86) / sumaK);
-    const altoTotal = base * sumaK;
-    let y = Math.max(base, (H - altoTotal) / 2) + base;
-    const todos = [];
+    let y = Math.max(base, (H - base * sumaK) / 2) + base;
+    const renglones = [];
     for (const [texto, k] of GUIA) {
       const fs = base * k;
       if (texto) {
-        ctxMedir.font = `${fs}px ${css}`;
+        ctxMedir.font = fuenteCss(fs);
         const ancho = Math.min(ctxMedir.measureText(texto).width, W * 0.9);
-        const r = trazosDeLinea(texto, css, fs, (W - ancho) / 2, y, 2);
-        const g = Math.max(1.2, Math.min(fs * 0.07, r.grosor));
-        for (const t of r.trazos) todos.push(t.map(([x, yy]) => [x, yy, g]));
+        renglones.push({ texto, fs, x: (W - ancho) / 2, y });
       }
       y += fs * 1.35;
     }
-    escrituraActual = escribirTrazos(ctxRec, todos, 2, TINTA_DIARIO, velocidadPluma() * 3, 4);
+    if (opciones.modo === "pluma") {
+      const todos = [];
+      for (const r of renglones) {
+        const t = trazosDeLinea(r.texto, fuenteCss, r.fs, r.x, r.y, 2);
+        const g = Math.max(1.2, Math.min(r.fs * 0.07, t.grosor));
+        for (const tr of t.trazos) todos.push(tr.map(([x, yy]) => [x, yy, g]));
+      }
+      escrituraActual = escribirTrazos(ctxRec, todos, 2, TINTA_DIARIO, velocidadPluma() * 3, 4);
+    } else {
+      escrituraActual = brotar(cRec, renglones, TINTA_DIARIO, { etapas: 18 });
+    }
     await escrituraActual.promesa;
     escrituraActual = null;
     if (miTurno !== turno || estado !== "guia") return;
@@ -750,6 +810,7 @@
     opEspVal.textContent = opciones.espera.toFixed(1) + " s";
     opPalma.checked = opciones.palma;
     opFuente.value = opciones.fuente;
+    $("op-modo").value = opciones.modo;
     dlgOp.showModal();
   });
   opEsp.addEventListener("input", () => { opEspVal.textContent = Number(opEsp.value).toFixed(1) + " s"; });
@@ -757,7 +818,8 @@
     opciones.velocidad = Number(opVel.value);
     opciones.espera = Number(opEsp.value);
     opciones.palma = opPalma.checked;
-    opciones.fuente = FUENTES[opFuente.value] ? opFuente.value : "aurore";
+    opciones.fuente = FUENTES[opFuente.value] ? opFuente.value : "nightshade";
+    opciones.modo = $("op-modo").value === "pluma" ? "pluma" : "aparecer";
     escribirLocal("diario.opciones", opciones);
     cargarFuente();
   });
