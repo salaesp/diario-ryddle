@@ -20,7 +20,7 @@
     {
       "binding": "DIARIO",
       // Reemplazar con el id que devuelve: npx wrangler kv namespace create DIARIO
-      "id": "REEMPLAZAR_CON_EL_ID_DEL_KV"
+      "id": "9f3d1a13a862405c94edbf11d3f445b1"
     }
   ],
 
