@@ -206,6 +206,74 @@
     ctx.putImageData(img, 0, 0);
   }
 
+  // Tinta de verdad sobre papel: `pintar(ctx)` dibuja el texto sólido y esto le
+  // agrega bordes irregulares, tinta acumulada en los bordes (el centro seca más
+  // claro) y un leve corrido alrededor. Devuelve un canvas del tamaño dado.
+  function entintar(w, h, transform, pintar, { aspereza = 1, acumulada = 1, corrido = 1 } = {}) {
+    const dpr = transform.a || 1;
+    const nuevo = () => {
+      const c = document.createElement("canvas");
+      c.width = w; c.height = h;
+      return c;
+    };
+    // 1. Texto sólido
+    const a = nuevo();
+    const actx = a.getContext("2d", { willReadFrequently: true });
+    actx.setTransform(transform);
+    pintar(actx);
+
+    // 2. Bordes irregulares: el umbral de cada píxel depende de un ruido fino,
+    //    como papel que absorbe de forma despareja
+    const img = actx.getImageData(0, 0, w, h);
+    const d = img.data;
+    const celda = 1.6 * dpr;
+    for (let p = 0, i = 3; i < d.length; i += 4, p++) {
+      const al = d[i];
+      if (!al || al === 255 && aspereza < 0.01) continue;
+      const x = p % w, y = (p / w) | 0;
+      const n = 0.7 * ruido(x, y, celda) + 0.3 * hash(x, y) - 0.5;
+      const v = (al / 255 - 0.5 + n * 0.55 * aspereza) * 2.2 + 0.5;
+      d[i] = Math.max(0, Math.min(255, v * 255));
+    }
+    actx.putImageData(img, 0, 0);
+
+    const soportaFiltro = "filter" in actx;
+    const salida = nuevo();
+    const sctx = salida.getContext("2d");
+
+    // 3. Corrido: una copia desenfocada y tenue por debajo
+    if (soportaFiltro && corrido > 0) {
+      sctx.filter = `blur(${1.2 * dpr}px)`;
+      sctx.globalAlpha = 0.35 * corrido;
+      sctx.drawImage(a, 0, 0);
+      sctx.filter = "none";
+      sctx.globalAlpha = 1;
+    }
+
+    // 4. Tinta acumulada: se aclara el interior del trazo (lo que sigue opaco
+    //    después de desenfocar), así los bordes quedan más oscuros
+    if (soportaFiltro && acumulada > 0) {
+      const b = nuevo();
+      const bctx = b.getContext("2d");
+      bctx.drawImage(a, 0, 0);
+      const interior = nuevo();
+      const ictx = interior.getContext("2d");
+      ictx.filter = `blur(${1.6 * dpr}px)`;
+      ictx.drawImage(a, 0, 0);
+      ictx.filter = "none";
+      // Solo el centro: se recorta con el trazo original
+      ictx.globalCompositeOperation = "destination-in";
+      ictx.drawImage(a, 0, 0);
+      bctx.globalCompositeOperation = "destination-out";
+      bctx.globalAlpha = 0.32 * acumulada;
+      bctx.drawImage(interior, 0, 0);
+      sctx.drawImage(b, 0, 0);
+    } else {
+      sctx.drawImage(a, 0, 0);
+    }
+    return salida;
+  }
+
   // Textura de tinta despareja: le saca un poco de opacidad, en grumos
   function texturaTinta(ctx, w, h) {
     const t = document.createElement("canvas");
@@ -427,5 +495,5 @@
     return l;
   }
 
-  window.Mano = { beber, embeber, pintarPapel, texturaTinta, cancelarBeber, trazosDeLinea, escribirTrazos, largoDe };
+  window.Mano = { beber, embeber, entintar, pintarPapel, texturaTinta, cancelarBeber, trazosDeLinea, escribirTrazos, largoDe };
 })();

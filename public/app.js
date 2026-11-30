@@ -7,7 +7,7 @@
 
 (() => {
   "use strict";
-  const { beber, embeber, pintarPapel, texturaTinta, cancelarBeber, trazosDeLinea, escribirTrazos } = window.Mano;
+  const { beber, embeber, entintar, pintarPapel, texturaTinta, cancelarBeber, trazosDeLinea, escribirTrazos } = window.Mano;
 
   // ---------- configuración ----------
   const TINTA_USUARIO = "#1b2440";
@@ -17,6 +17,8 @@
     nightshade: { css: '"Jim Nightshade"', escala: 1.15 },
     fondamento: { css: '"Fondamento"', escala: 0.82, estilo: "italic" },
     felipa: { css: '"Felipa"', escala: 1.0 },
+    fellcanon: { css: '"IM Fell French Canon"', escala: 0.85 },
+    fellenglish: { css: '"IM Fell English"', escala: 0.9 },
     aurore: { css: '"La Belle Aurore"', escala: 1.0 },
     cedarville: { css: '"Cedarville Cursive"', escala: 0.95 },
     dancing: { css: '"Dancing Script"', escala: 0.92 },
@@ -100,18 +102,24 @@
   // Pinta renglones de texto de golpe con el efecto de tinta que brota
   function brotar(canvas, lineas, color, opciones) {
     return embeber(canvas, (ctx) => {
-      ctx.fillStyle = color;
-      ctx.textBaseline = "alphabetic";
-      for (const l of lineas) {
-        ctx.font = fuenteCss(l.fs);
-        // Renglones apenas torcidos, como escritos a mano
-        ctx.save();
-        ctx.translate(l.x, l.y);
-        ctx.rotate(l.giro || 0);
-        ctx.fillText(l.texto, 0, 0);
-        ctx.restore();
-      }
-      texturaTinta(ctx, ctx.canvas.width, ctx.canvas.height);
+      const tinta = entintar(ctx.canvas.width, ctx.canvas.height, ctx.getTransform(), (t) => {
+        t.fillStyle = color;
+        t.textBaseline = "alphabetic";
+        for (const l of lineas) {
+          t.font = fuenteCss(l.fs);
+          // Renglones apenas torcidos, como escritos a mano
+          t.save();
+          t.translate(l.x, l.y);
+          t.rotate(l.giro || 0);
+          t.fillText(l.texto, 0, 0);
+          t.restore();
+        }
+      });
+      texturaTinta(tinta.getContext("2d"), tinta.width, tinta.height);
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(tinta, 0, 0);
+      ctx.restore();
     }, opciones);
   }
 

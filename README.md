@@ -33,7 +33,11 @@ punta ancha). Estas son libres (SIL OFL) y se eligen en las opciones:
 
 - **Jim Nightshade** (por defecto): la más parecida a la de la película
 - **Fondamento**: itálica cancilleresca de punta ancha
+- **IM Fell French Canon** e **IM Fell English**: itálicas de imprenta antigua
 - **Felipa**, **La Belle Aurore**, **Cedarville Cursive**, **Dancing Script** (la de riddle)
+
+La tinta tiene bordes irregulares, se acumula en los bordes del trazo (el centro
+seca más claro) y se corre apenas alrededor de las letras.
 
 El papel se genera al abrir el diario: grano, fibras, manchas de humedad,
 puntos de óxido y bordes gastados.

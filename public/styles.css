@@ -10,6 +10,16 @@
   font-display: block;
 }
 @font-face {
+  font-family: "IM Fell French Canon";
+  src: url("/fonts/IMFellFrenchCanon-Italic.ttf") format("truetype");
+  font-display: block;
+}
+@font-face {
+  font-family: "IM Fell English";
+  src: url("/fonts/IMFellEnglish-Italic.ttf") format("truetype");
+  font-display: block;
+}
+@font-face {
   font-family: "Felipa";
   src: url("/fonts/Felipa-Regular.ttf") format("truetype");
   font-display: block;
