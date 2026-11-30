@@ -125,7 +125,6 @@
           escribirRenglon(t, l.texto, l.x, l.y, l.fs, fuenteCss, color, l.giro || 0, (l.semilla || 1) + i);
         });
       });
-      texturaTinta(tinta.getContext("2d"), tinta.width, tinta.height);
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(tinta, 0, 0);
@@ -179,6 +178,11 @@
   cTinta.addEventListener("pointermove", alMover);
   cTinta.addEventListener("pointerup", alLevantar);
   cTinta.addEventListener("pointercancel", alLevantar);
+  cTinta.addEventListener("lostpointercapture", alLevantar);
+  // iPad: que Safari no use los toques para hacer zoom, la lupa o seleccionar
+  for (const ev of ["touchstart", "touchmove", "touchend"]) {
+    cTinta.addEventListener(ev, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  }
   cTinta.addEventListener("contextmenu", (e) => e.preventDefault());
 
   function aceptar(e) {
@@ -193,7 +197,14 @@
   }
 
   function alApoyar(e) {
-    if (!aceptar(e) || punteroActivo !== null) return;
+    if (!aceptar(e)) return;
+    if (punteroActivo !== null) {
+      // Safari a veces no avisa que se levantó el lápiz: si llega un trazo nuevo
+      // del lápiz, el anterior se da por terminado en vez de ignorar el nuevo
+      if (e.pointerType !== "pen") return;
+      terminarTrazo();
+      tragarHastaLevantar = false;
+    }
     e.preventDefault();
 
     if (estado === "recuerdo" || estado === "guia") {
@@ -203,7 +214,7 @@
       despedirPanel();
       return;
     }
-    if (estado === "pensando") return;
+    // Mientras el diario piensa se puede seguir escribiendo: es la página siguiente
     if (estado === "respondiendo" || estado === "quedando") {
       // Empezar a escribir: la respuesta se hunde en el papel
       turno++;
@@ -246,20 +257,24 @@
 
   function alLevantar(e) {
     if (e.pointerId !== punteroActivo) return;
-    punteroActivo = null;
-    // El trazo terminado se embebe en el papel: pasa a la capa seca con efectos
-    if (trazoActual) {
-      secarTrazo(trazoActual);
-      ctxTinta.clearRect(0, 0, W, H);
-    }
-    trazoActual = null;
-    borrando = false;
+    terminarTrazo();
     if (tragarHastaLevantar) {
       tragarHastaLevantar = false;
       return;
     }
     clearTimeout(temporizador);
     temporizador = setTimeout(leerPagina, opciones.espera * 1000);
+  }
+
+  // El trazo terminado se embebe en el papel: pasa a la capa seca con efectos
+  function terminarTrazo() {
+    punteroActivo = null;
+    if (trazoActual) {
+      secarTrazo(trazoActual);
+      ctxTinta.clearRect(0, 0, W, H);
+    }
+    trazoActual = null;
+    borrando = false;
   }
 
   function punto(e) {
@@ -437,6 +452,19 @@
     }
   }
 
+  // La página bebe la tinta en una capa aparte: lo que escribas mientras tanto
+  // queda en la capa seca y no se pisa
+  async function beberPagina() {
+    const c = $("lienzo-bebida");
+    c.width = cSeca.width;
+    c.height = cSeca.height;
+    const ctx = c.getContext("2d");
+    ctx.drawImage(cSeca, 0, 0);
+    ctxSeca.clearRect(0, 0, W, H);
+    for (const t of trazos) if (t !== trazoActual) secarTrazo(t);
+    await beber(c, { etapas: 14, intervalo: 70 });
+  }
+
   // ---------- leer la página ----------
   function cajaDe(lista) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -479,7 +507,15 @@
   }
 
   async function leerPagina() {
-    if (estado !== "escribiendo" || punteroActivo !== null) return;
+    if (punteroActivo !== null) return;
+    if (estado !== "escribiendo") {
+      // El diario todavía está con la página anterior: esta espera su turno
+      if (trazos.some((t) => t.pts.length) && estado !== "cerrado") {
+        clearTimeout(temporizador);
+        temporizador = setTimeout(leerPagina, 600);
+      }
+      return;
+    }
     const lista = trazos.filter((t) => t.pts.length);
     if (!lista.length) return; // todo borrado: nada que leer
     trazos = [];
@@ -488,7 +524,7 @@
     // Un "?" grande y solo trae la guía, sin preguntarle a nadie
     if (pareceSignoDePregunta(lista)) {
       estado = "pensando";
-      await beber(cSeca, { etapas: 14, intervalo: 70 });
+      await beberPagina();
       if (miTurno === turno) mostrarGuia();
       return;
     }
@@ -500,7 +536,7 @@
 
     // Se pregunta YA: el modelo trabaja mientras el diario bebe la tinta
     const eventos = pedirRespuesta({ imagen, trazos: normal });
-    await beber(cSeca, { etapas: 14, intervalo: 70 });
+    await beberPagina();
     redibujarTinta();
     if (miTurno !== turno) return;
     gotaLatiendo(true);
