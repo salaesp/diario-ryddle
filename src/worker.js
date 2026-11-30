@@ -61,7 +61,15 @@ export default {
       }
       if (url.pathname === "/api/estado" && request.method === "GET") {
         const estado = await leerEstado(env);
-        return json({ ok: true, paginas: estado.entradas.length, proveedor: proveedor(env), memoria: memoriaActiva(env) });
+        const { keys } = await env.DIARIO.list({ prefix: "fuente", limit: 1 });
+        const fuente = keys.some((k) => k.name === "fuente");
+        return json({ ok: true, paginas: estado.entradas.length, proveedor: proveedor(env), memoria: memoriaActiva(env), fuente });
+      }
+      // Fuente propia: vive en el KV (no en el repo), detrás de la clave del diario
+      if (url.pathname === "/api/fuente" && request.method === "GET") {
+        const datos = await env.DIARIO.get("fuente", "arrayBuffer");
+        if (!datos) return json({ error: "sin fuente" }, 404);
+        return new Response(datos, { headers: { "content-type": "font/ttf", "cache-control": "private, max-age=86400" } });
       }
       if (url.pathname === "/api/pagina" && request.method === "POST") {
         return await pagina(request, env, ctx);

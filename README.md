@@ -39,6 +39,23 @@ punta ancha). Estas son libres (SIL OFL) y se eligen en las opciones:
 La tinta tiene bordes irregulares, se acumula en los bordes del trazo (el centro
 seca más claro) y se corre apenas alrededor de las letras.
 
+Cada letra sale un poco distinta (posición, giro y tamaño), la tinta se gasta a
+lo largo de cada palabra como una pluma que se seca, y de vez en cuando cae una
+gota.
+
+#### Usar tu propia fuente
+
+Si tenés licencia de una fuente que no puede ir al repo (por ejemplo una
+comercial), guardala en el KV del diario; queda en tu cuenta de Cloudflare,
+detrás de la clave, y el diario la usa sola:
+
+```sh
+npx wrangler kv key put --binding DIARIO --remote fuente --path MiFuente.ttf
+```
+
+Aparece como "Tu fuente" en las opciones. Para sacarla:
+`npx wrangler kv key delete --binding DIARIO --remote fuente`.
+
 El papel se genera al abrir el diario: grano, fibras, manchas de humedad,
 puntos de óxido y bordes gastados.
 

@@ -209,7 +209,7 @@
   // Tinta de verdad sobre papel: `pintar(ctx)` dibuja el texto sólido y esto le
   // agrega bordes irregulares, tinta acumulada en los bordes (el centro seca más
   // claro) y un leve corrido alrededor. Devuelve un canvas del tamaño dado.
-  function entintar(w, h, transform, pintar, { aspereza = 1, acumulada = 1, corrido = 1 } = {}) {
+  function entintar(w, h, transform, pintar, { aspereza = 1.5, acumulada = 1, corrido = 1.4 } = {}) {
     const dpr = transform.a || 1;
     const nuevo = () => {
       const c = document.createElement("canvas");
@@ -272,6 +272,77 @@
       sctx.drawImage(a, 0, 0);
     }
     return salida;
+  }
+
+  // Escribe un renglón como a mano: cada letra con su leve desvío de posición,
+  // giro y tamaño, y la tinta que se gasta a lo largo de cada palabra (la pluma
+  // se moja al empezar y se va secando). `fuente(px)` devuelve el font CSS.
+  // Devuelve los puntos donde podría caer una gota de tinta.
+  function escribirRenglon(ctx, texto, x, y, fs, fuente, color, giro = 0, semilla = 1) {
+    let r = semilla * 9973;
+    const azar = () => { r = (r * 1664525 + 1013904223) >>> 0; return r / 4294967296; };
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(giro);
+    ctx.font = fuente(fs);
+    ctx.fillStyle = color;
+    const gotas = [];
+    let tinta = 0.95 + azar() * 0.05;
+    let deriva = 0; // la línea de base sube y baja de a poco
+    for (let i = 0; i < texto.length; i++) {
+      const ch = texto[i];
+      // Posición según el texto previo, así se respeta el kerning de la fuente
+      const px = ctx.measureText(texto.slice(0, i)).width;
+      if (ch === " ") {
+        tinta = 0.9 + azar() * 0.1; // nueva palabra: la pluma vuelve al tintero
+        continue;
+      }
+      deriva += (azar() - 0.5) * fs * 0.012;
+      deriva *= 0.9;
+      const dx = (azar() - 0.5) * fs * 0.025;
+      const dy = deriva + (azar() - 0.5) * fs * 0.02;
+      const esc = 1 + (azar() - 0.5) * 0.05;
+      const rot = (azar() - 0.5) * 0.05;
+      ctx.save();
+      ctx.translate(px + dx, dy);
+      ctx.rotate(rot);
+      ctx.scale(esc, esc);
+      ctx.globalAlpha = Math.max(0.55, tinta);
+      ctx.fillText(ch, 0, 0);
+      ctx.restore();
+      tinta -= 0.035 + azar() * 0.03;
+      if (azar() < 0.035) gotas.push([x + Math.cos(giro) * px, y + Math.sin(giro) * px + (azar() - 0.3) * fs * 0.4]);
+    }
+    ctx.restore();
+    return gotas;
+  }
+
+  // Gotas y salpicaduras de tinta
+  function mancharTinta(ctx, puntos, fs, color) {
+    ctx.save();
+    ctx.fillStyle = color;
+    for (const [x, y] of puntos) {
+      const r = fs * (0.03 + Math.random() * 0.05);
+      ctx.globalAlpha = 0.6 + Math.random() * 0.35;
+      ctx.beginPath();
+      // Gota irregular
+      for (let k = 0; k <= 12; k++) {
+        const a = (k / 12) * Math.PI * 2;
+        const rr = r * (0.75 + Math.random() * 0.5);
+        const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr;
+        k ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+      }
+      ctx.fill();
+      // Salpicaduras alrededor
+      const n = Math.floor(Math.random() * 5);
+      for (let k = 0; k < n; k++) {
+        const a = Math.random() * Math.PI * 2, dist = r * (1.6 + Math.random() * 2.5);
+        ctx.beginPath();
+        ctx.arc(x + Math.cos(a) * dist, y + Math.sin(a) * dist, r * (0.1 + Math.random() * 0.25), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
   }
 
   // Textura de tinta despareja: le saca un poco de opacidad, en grumos
@@ -495,5 +566,5 @@
     return l;
   }
 
-  window.Mano = { beber, embeber, entintar, pintarPapel, texturaTinta, cancelarBeber, trazosDeLinea, escribirTrazos, largoDe };
+  window.Mano = { beber, embeber, entintar, escribirRenglon, mancharTinta, pintarPapel, texturaTinta, cancelarBeber, trazosDeLinea, escribirTrazos, largoDe };
 })();

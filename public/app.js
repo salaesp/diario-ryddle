@@ -7,7 +7,7 @@
 
 (() => {
   "use strict";
-  const { beber, embeber, entintar, pintarPapel, texturaTinta, cancelarBeber, trazosDeLinea, escribirTrazos } = window.Mano;
+  const { beber, embeber, entintar, escribirRenglon, mancharTinta, pintarPapel, texturaTinta, cancelarBeber, trazosDeLinea, escribirTrazos } = window.Mano;
 
   // ---------- configuración ----------
   const TINTA_USUARIO = "#1b2440";
@@ -30,7 +30,7 @@
     velocidad: guardado.velocidad ?? 1,     // multiplicador de la velocidad de la pluma
     espera: guardado.espera ?? 2.8,         // segundos sin escribir antes de leer
     palma: guardado.palma ?? true,          // ignorar el dedo si hay lápiz
-    fuente: FUENTES[guardado.fuente] ? guardado.fuente : "nightshade",
+    fuente: FUENTES[guardado.fuente] || guardado.fuente === "propia" ? guardado.fuente : "nightshade",
     // "aparecer": la oración brota entera, como en la película; "pluma": trazo a trazo, como riddle
     modo: guardado.modo === "pluma" ? "pluma" : "aparecer",
   };
@@ -88,7 +88,27 @@
   }
   window.addEventListener("resize", ajustar);
 
-  function fuente() { return FUENTES[opciones.fuente]; }
+  function fuente() { return FUENTES[opciones.fuente] || FUENTES.nightshade; }
+
+  // Fuente propia guardada en el KV del diario (ver README)
+  async function cargarFuentePropia() {
+    try {
+      const res = await fetch("/api/fuente", { headers: { "x-diario-clave": clave } });
+      if (!res.ok) return;
+      const cara = new FontFace("Fuente Propia", await res.arrayBuffer());
+      await cara.load();
+      document.fonts.add(cara);
+      FUENTES.propia = { css: '"Fuente Propia"', escala: 1.25 };
+      const op = document.createElement("option");
+      op.value = "propia";
+      op.textContent = "Tu fuente";
+      $("op-fuente").prepend(op);
+      // Si nunca elegiste otra, se usa la propia
+      if (guardado.fuente === undefined || guardado.fuente === "propia") opciones.fuente = "propia";
+    } catch (e) {
+      console.warn("no se pudo cargar la fuente propia", e);
+    }
+  }
   function tamFuente() { return Math.max(28, Math.min(56, W / 17)) * fuente().escala; }
   function velocidadPluma() { return (W / 1000) * 0.9 * opciones.velocidad; } // px por ms
 
@@ -103,17 +123,13 @@
   function brotar(canvas, lineas, color, opciones) {
     return embeber(canvas, (ctx) => {
       const tinta = entintar(ctx.canvas.width, ctx.canvas.height, ctx.getTransform(), (t) => {
-        t.fillStyle = color;
         t.textBaseline = "alphabetic";
-        for (const l of lineas) {
-          t.font = fuenteCss(l.fs);
-          // Renglones apenas torcidos, como escritos a mano
-          t.save();
-          t.translate(l.x, l.y);
-          t.rotate(l.giro || 0);
-          t.fillText(l.texto, 0, 0);
-          t.restore();
-        }
+        const gotas = [];
+        lineas.forEach((l, i) => {
+          // Renglones apenas torcidos y letras que no salen iguales: escritura a mano
+          gotas.push(...escribirRenglon(t, l.texto, l.x, l.y, l.fs, fuenteCss, color, l.giro || 0, (l.semilla || 1) + i));
+        });
+        mancharTinta(t, gotas.slice(0, 2), lineas[0]?.fs || 40, color);
       });
       texturaTinta(tinta.getContext("2d"), tinta.width, tinta.height);
       ctx.save();
@@ -136,7 +152,10 @@
     pantallaCompleta();
     cargarFuente();
     // Verificar la clave al abrir, así no se pierde la primera página
-    try { await api("/api/estado"); } catch (e) { console.warn(e); }
+    try {
+      const est = await api("/api/estado");
+      if (est.fuente) await cargarFuentePropia();
+    } catch (e) { console.warn(e); }
   }
 
   function cerrar() {
@@ -504,7 +523,7 @@
     ctxMedir.font = fuenteCss(fs);
     const renglones = lineas.map((linea) => {
       const ancho = ctxMedir.measureText(linea).width;
-      const r = { texto: linea, fs, x: (W - ancho) / 2, y: y + (Math.random() - 0.5) * fs * 0.12, giro: (Math.random() - 0.6) * 0.035 };
+      const r = { texto: linea, fs, x: (W - ancho) / 2, y: y + (Math.random() - 0.5) * fs * 0.12, giro: (Math.random() - 0.6) * 0.035, semilla: Math.floor(Math.random() * 1e6) };
       y += lh;
       return r;
     });
@@ -827,6 +846,7 @@
     opciones.espera = Number(opEsp.value);
     opciones.palma = opPalma.checked;
     opciones.fuente = FUENTES[opFuente.value] ? opFuente.value : "nightshade";
+    guardado.fuente = opciones.fuente;
     opciones.modo = $("op-modo").value === "pluma" ? "pluma" : "aparecer";
     escribirLocal("diario.opciones", opciones);
     cargarFuente();
