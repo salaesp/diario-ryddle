@@ -23,41 +23,33 @@ Replica su comportamiento:
 
 ### La letra de Tom
 
-Por defecto la respuesta **aparece de golpe**, como en la película: cada oración
-brota entera del papel, como tinta que se embebe. En las opciones se puede
-cambiar al modo **trazo a trazo** de riddle, donde el texto se adelgaza a 1 px
-con Zhang-Suen y se recorre como trazos de pluma (`public/mano.js`).
+La respuesta **aparece de golpe**, como en la película: cada oración brota entera
+del papel, como tinta que se embebe. En las opciones se puede cambiar al modo
+**trazo a trazo** de riddle, donde el texto se adelgaza a 1 px con Zhang-Suen y
+se recorre como trazos de pluma (`public/mano.js`).
 
-No hay una fuente oficial del diario (en la película está escrito con pluma de
-punta ancha). Estas son libres (SIL OFL) y se eligen en las opciones:
-
-- **Jim Nightshade** (por defecto): la más parecida a la de la película
-- **Fondamento**: itálica cancilleresca de punta ancha
-- **IM Fell French Canon** e **IM Fell English**: itálicas de imprenta antigua
-- **Felipa**, **La Belle Aurore**, **Cedarville Cursive**, **Dancing Script** (la de riddle)
-
-La tinta tiene bordes irregulares, se acumula en los bordes del trazo (el centro
-seca más claro) y se corre apenas alrededor de las letras.
-
-Cada letra sale un poco distinta (posición, giro y tamaño), la tinta se gasta a
-lo largo de cada palabra como una pluma que se seca, y de vez en cuando cae una
-gota.
-
-#### Usar tu propia fuente
-
-Si tenés licencia de una fuente que no puede ir al repo (por ejemplo una
-comercial), guardala en el KV del diario; queda en tu cuenta de Cloudflare,
-detrás de la clave, y el diario la usa sola:
+La letra de Tom es **una sola fuente que no está en el repo**: vive en el KV del
+diario, en tu cuenta de Cloudflare, detrás de la clave. Así se puede usar una
+fuente comercial con licencia sin publicarla. Para cargarla o cambiarla:
 
 ```sh
 npx wrangler kv key put --binding DIARIO --remote fuente --path MiFuente.ttf
 ```
 
-Aparece como "Tu fuente" en las opciones. Para sacarla:
-`npx wrangler kv key delete --binding DIARIO --remote fuente`.
+Si no hay ninguna cargada, el diario usa una cursiva del sistema.
 
-El papel se genera al abrir el diario: grano, fibras, manchas de humedad,
-puntos de óxido y bordes gastados.
+Cada letra sale un poco distinta (posición, giro y tamaño), la tinta se gasta a
+lo largo de cada palabra como una pluma que se seca, y cada tanto una letra sale
+cargada de tinta, más oscura y con un charquito donde la pluma se detuvo. La
+tinta tiene bordes irregulares, se acumula en los bordes del trazo y se corre
+apenas alrededor de las letras.
+
+Tu propia letra se escribe con una pluma de punta ancha (el grosor depende de la
+dirección del trazo), con la presión del lápiz, y se seca con los mismos efectos.
+
+Los menús usan IM Fell English e IM Fell French Canon (SIL OFL), tipografías de
+imprenta antigua. El papel se genera al abrir el diario: grano, fibras, manchas
+de humedad, puntos de óxido y bordes gastados.
 
 ### La personalidad
 
@@ -143,7 +135,7 @@ public/index.html    tapa, página y diálogos
 public/app.js        lápiz, goma, gestos, respuesta, recuerdos y guía
 public/mano.js       tinta que se bebe y que brota, la mano de Tom y el papel viejo
 public/styles.css
-public/fonts/        las fuentes de la letra de Tom (OFL)
+public/fonts/        IM Fell, la tipografía de los menús (OFL)
 wrangler.jsonc       configuración de Cloudflare
 ```
 

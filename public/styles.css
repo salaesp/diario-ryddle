@@ -1,43 +1,6 @@
 @font-face {
-  font-family: "Jim Nightshade";
-  src: url("/fonts/JimNightshade-Regular.ttf") format("truetype");
-  font-display: block;
-}
-@font-face {
-  font-family: "Fondamento";
-  src: url("/fonts/Fondamento-Italic.ttf") format("truetype");
-  font-style: italic;
-  font-display: block;
-}
-@font-face {
   font-family: "IM Fell French Canon";
   src: url("/fonts/IMFellFrenchCanon-Italic.ttf") format("truetype");
-  font-display: block;
-}
-@font-face {
-  font-family: "IM Fell English";
-  src: url("/fonts/IMFellEnglish-Italic.ttf") format("truetype");
-  font-display: block;
-}
-@font-face {
-  font-family: "Felipa";
-  src: url("/fonts/Felipa-Regular.ttf") format("truetype");
-  font-display: block;
-}
-@font-face {
-  font-family: "La Belle Aurore";
-  src: url("/fonts/LaBelleAurore.ttf") format("truetype");
-  font-display: block;
-}
-@font-face {
-  font-family: "Cedarville Cursive";
-  src: url("/fonts/Cedarville-Cursive.ttf") format("truetype");
-  font-display: block;
-}
-@font-face {
-  font-family: "Dancing Script";
-  src: url("/fonts/DancingScript.ttf") format("truetype");
-  font-weight: 400 700;
   font-display: block;
 }
 
@@ -288,7 +251,7 @@ dialog.hoja input[type=checkbox]:checked::after {
   left: 1px; top: -6px;
   font-size: 22px;
   color: var(--tinta);
-  font-family: "Jim Nightshade", serif;
+  font-family: "IM Fell French Canon", serif;
 }
 
 /* Índice: acciones como entradas de un índice con puntos guía */

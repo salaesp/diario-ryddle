@@ -13,16 +13,9 @@
   const TINTA_USUARIO = "#1b2440";
   const TINTA_DIARIO = "#22160c";
   const TINTA_DESTENIDA = "rgba(60, 45, 35, 0.45)";
-  const FUENTES = {
-    nightshade: { css: '"Jim Nightshade"', escala: 1.15 },
-    fondamento: { css: '"Fondamento"', escala: 0.82, estilo: "italic" },
-    felipa: { css: '"Felipa"', escala: 1.0 },
-    fellcanon: { css: '"IM Fell French Canon"', escala: 0.85 },
-    fellenglish: { css: '"IM Fell English"', escala: 0.9 },
-    aurore: { css: '"La Belle Aurore"', escala: 1.0 },
-    cedarville: { css: '"Cedarville Cursive"', escala: 0.95 },
-    dancing: { css: '"Dancing Script"', escala: 0.92 },
-  };
+  // La letra de Tom: una sola fuente, la que está guardada en el KV del diario
+  // (no va al repo). Mientras carga, o si no hay, se usa una cursiva del sistema.
+  const LETRA_TOM = { css: '"Letra de Tom", "Snell Roundhand", "Apple Chancery", cursive', escala: 1.25 };
   const PACIENCIA_MS = 120000; // como ORACLE_PATIENCE en riddle
 
   const guardado = leerLocal("diario.opciones", {});
@@ -30,7 +23,6 @@
     velocidad: guardado.velocidad ?? 1,     // multiplicador de la velocidad de la pluma
     espera: guardado.espera ?? 2.8,         // segundos sin escribir antes de leer
     palma: guardado.palma ?? true,          // ignorar el dedo si hay lápiz
-    fuente: FUENTES[guardado.fuente] || guardado.fuente === "propia" ? guardado.fuente : "nightshade",
     // "aparecer": la oración brota entera, como en la película; "pluma": trazo a trazo, como riddle
     modo: guardado.modo === "pluma" ? "pluma" : "aparecer",
   };
@@ -91,27 +83,28 @@
   }
   window.addEventListener("resize", ajustar);
 
-  function fuente() { return FUENTES[opciones.fuente] || FUENTES.nightshade; }
+  function fuente() { return LETRA_TOM; }
 
-  // Fuente propia guardada en el KV del diario (ver README)
-  async function cargarFuentePropia() {
-    try {
-      const res = await fetch("/api/fuente", { headers: { "x-diario-clave": clave } });
-      if (!res.ok) return;
-      const cara = new FontFace("Fuente Propia", await res.arrayBuffer());
-      await cara.load();
-      document.fonts.add(cara);
-      FUENTES.propia = { css: '"Fuente Propia"', escala: 1.25 };
-      const op = document.createElement("option");
-      op.value = "propia";
-      op.textContent = "Tu fuente";
-      $("op-fuente").prepend(op);
-      // Si nunca elegiste otra, se usa la propia
-      if (guardado.fuente === undefined || guardado.fuente === "propia") opciones.fuente = "propia";
-    } catch (e) {
-      console.warn("no se pudo cargar la fuente propia", e);
+  // Carga la letra de Tom desde el KV del diario (ver README)
+  let letraCargada = null;
+  function cargarLetraTom() {
+    if (!letraCargada) {
+      letraCargada = (async () => {
+        try {
+          const res = await fetch("/api/fuente", { headers: { "x-diario-clave": clave } });
+          if (!res.ok) { console.warn("no hay letra de Tom en el KV; uso una cursiva del sistema"); return; }
+          const cara = new FontFace("Letra de Tom", await res.arrayBuffer());
+          await cara.load();
+          document.fonts.add(cara);
+        } catch (e) {
+          console.warn("no se pudo cargar la letra de Tom", e);
+          letraCargada = null; // se reintenta la próxima vez
+        }
+      })();
     }
+    return letraCargada;
   }
+
   function tamFuente() { return Math.max(28, Math.min(56, W / 17)) * fuente().escala; }
   function velocidadPluma() { return (W / 1000) * 0.9 * opciones.velocidad; } // px por ms
 
@@ -119,7 +112,7 @@
   function fuenteCss(fs) { return `${fuente().estilo || ""} ${fs}px ${fuente().css}`.trim(); }
 
   function cargarFuente() {
-    return document.fonts.load(fuenteCss(40)).catch(() => {});
+    return cargarLetraTom();
   }
 
   // Pinta renglones de texto de golpe con el efecto de tinta que brota
@@ -154,8 +147,8 @@
     cargarFuente();
     // Verificar la clave al abrir, así no se pierde la primera página
     try {
-      const est = await api("/api/estado");
-      if (est.fuente) await cargarFuentePropia();
+      await api("/api/estado");
+      await cargarLetraTom();
     } catch (e) { console.warn(e); }
   }
 
@@ -939,7 +932,6 @@
   const opEsp = $("op-espera");
   const opEspVal = $("op-espera-valor");
   const opPalma = $("op-palma");
-  const opFuente = $("op-fuente");
 
   $("cinta").addEventListener("click", (e) => {
     e.stopPropagation();
@@ -947,7 +939,6 @@
     opEsp.value = opciones.espera;
     opEspVal.textContent = textoEspera(opciones.espera);
     opPalma.checked = opciones.palma;
-    opFuente.value = opciones.fuente;
     $("op-modo").value = opciones.modo;
     dlgOp.showModal();
   });
@@ -960,8 +951,6 @@
     opciones.velocidad = Number(opVel.value);
     opciones.espera = Number(opEsp.value);
     opciones.palma = opPalma.checked;
-    opciones.fuente = FUENTES[opFuente.value] ? opFuente.value : "nightshade";
-    guardado.fuente = opciones.fuente;
     opciones.modo = $("op-modo").value === "pluma" ? "pluma" : "aparecer";
     escribirLocal("diario.opciones", opciones);
     cargarFuente();
