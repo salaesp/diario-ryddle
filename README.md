@@ -51,6 +51,22 @@ Los menús usan IM Fell English e IM Fell French Canon (SIL OFL), tipografías d
 imprenta antigua. El papel se genera al abrir el diario: grano, fibras, manchas
 de humedad, puntos de óxido y bordes gastados.
 
+### La historia
+
+El diario cuenta una historia en cinco actos que avanza con las páginas, como
+en el libro:
+
+1. **Primer contacto**: Tom quiere saber quién sos.
+2. **Confianza** (desde la página 5): se vuelve tu confidente.
+3. **El secreto** (desde la 15): la Cámara de los Secretos y un recuerdo que
+   te ofrece mostrar.
+4. **La sombra** (desde la 28): la máscara empieza a resbalar.
+5. **La revelación** (desde la 41): TOM MARVOLO RIDDLE se escribe en la página
+   y sus letras se reacomodan hasta formar I AM LORD VOLDEMORT.
+
+Si mencionás la Cámara, a Harry Potter o a Voldemort, la historia se adelanta.
+"Hacer que olvide todo" la reinicia.
+
 ### La personalidad
 
 El prompt (`src/worker.js`) describe a Tom con detalle: el prefecto encantador

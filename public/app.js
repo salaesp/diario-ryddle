@@ -556,6 +556,11 @@
         if (ev.t === "tinta") {
           gotaLatiendo(false);
           await resp.agregar(ev.texto);
+        } else if (ev.t === "revelacion") {
+          gotaLatiendo(false);
+          await resp.terminada();
+          if (miTurno === turno) revelar(ev.desde, ev.hacia);
+          return;
         } else if (ev.t === "mostrar") {
           gotaLatiendo(false);
           await resp.terminada();
@@ -767,6 +772,89 @@
     if (!sigue()) return;
     clearTimeout(temporizadorQuedar);
     temporizadorQuedar = setTimeout(() => { if (sigue()) despedirPanel(); }, 120000);
+  }
+
+  // ---------- la revelación ----------
+  // TOM MARVOLO RIDDLE aparece en la página; después sus letras se despegan,
+  // viajan en arco y se reacomodan hasta formar I AM LORD VOLDEMORT.
+  const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  async function revelar(desde, hacia) {
+    await cargarFuente();
+    detenerRespuesta();
+    cancelarBeber(cRec);
+    cancelarBeber(cResp);
+    ctxResp.clearRect(0, 0, W, H);
+    ctxRec.clearRect(0, 0, W, H);
+    estado = "recuerdo";
+    const miTurno = turno;
+    const sigue = () => miTurno === turno && estado === "recuerdo";
+
+    // Tamaño: que la frase más larga entre con margen
+    let fs = tamFuente() * 1.2;
+    ctxMedir.font = fuenteCss(fs);
+    const masLarga = Math.max(ctxMedir.measureText(desde).width, ctxMedir.measureText(hacia).width);
+    if (masLarga > W * 0.86) fs *= (W * 0.86) / masLarga;
+    ctxMedir.font = fuenteCss(fs);
+    const y = H * 0.46;
+
+    const letras = (txt) => {
+      const x0 = (W - ctxMedir.measureText(txt).width) / 2;
+      return [...txt].map((ch, i) => ({ ch, x: x0 + ctxMedir.measureText(txt.slice(0, i)).width }))
+        .filter((l) => l.ch !== " ");
+    };
+    const origen = letras(desde), destino = letras(hacia);
+    const usadas = new Set();
+    const pares = origen.map((a, i) => {
+      let j = destino.findIndex((b, k) => !usadas.has(k) && b.ch === a.ch);
+      if (j < 0) j = destino.findIndex((b, k) => !usadas.has(k));
+      usadas.add(j);
+      return { ch: a.ch, desdeX: a.x, haciaX: destino[j].x, demora: i * 70, arco: (i % 2 ? 1 : -1) * fs * (0.5 + Math.random() * 0.6) };
+    });
+
+    // 1. El nombre brota del papel
+    const x0 = (W - ctxMedir.measureText(desde).width) / 2;
+    escrituraActual = brotar(cRec, [{ texto: desde, fs, x: x0, y }], TINTA_DIARIO, { etapas: 20 });
+    await escrituraActual.promesa;
+    escrituraActual = null;
+    if (!sigue()) return;
+    await esperar(2400);
+    if (!sigue()) return;
+
+    // 2. Las letras se despegan y se reacomodan
+    const duracion = 1900, total = duracion + pares.length * 70;
+    const suaveIO = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+    await new Promise((resolve) => {
+      const inicio = performance.now();
+      const cuadro = (ahora) => {
+        if (!sigue()) return resolve();
+        const e = ahora - inicio;
+        ctxRec.clearRect(0, 0, W, H);
+        ctxRec.font = fuenteCss(fs);
+        ctxRec.fillStyle = TINTA_DIARIO;
+        for (const p of pares) {
+          const t = suaveIO(Math.max(0, Math.min(1, (e - p.demora) / duracion)));
+          const px = p.desdeX + (p.haciaX - p.desdeX) * t;
+          const py = y + Math.sin(Math.PI * t) * p.arco;
+          ctxRec.globalAlpha = 0.92 - 0.25 * Math.sin(Math.PI * t); // en el aire la tinta se aclara
+          ctxRec.fillText(p.ch, px, py);
+        }
+        ctxRec.globalAlpha = 1;
+        if (e < total) requestAnimationFrame(cuadro);
+        else resolve();
+      };
+      requestAnimationFrame(cuadro);
+    });
+    if (!sigue()) return;
+
+    // 3. La frase nueva se asienta en el papel, con su tinta
+    ctxRec.clearRect(0, 0, W, H);
+    escrituraActual = brotar(cRec, [{ texto: hacia, fs, x: (W - ctxMedir.measureText(hacia).width) / 2, y }], TINTA_DIARIO, { etapas: 1 });
+    await escrituraActual.promesa;
+    escrituraActual = null;
+    if (!sigue()) return;
+    clearTimeout(temporizadorQuedar);
+    temporizadorQuedar = setTimeout(() => { if (sigue()) despedirPanel(); }, 60000);
   }
 
   // ---------- la guía ----------
