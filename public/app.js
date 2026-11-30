@@ -968,6 +968,9 @@
     dlg.showModal();
   });
 
+  // Si la clave ya está guardada, la letra de Tom se carga enseguida para la tapa
+  if (clave) cargarLetraTom();
+
   // Service worker mínimo para poder instalarla como app
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
