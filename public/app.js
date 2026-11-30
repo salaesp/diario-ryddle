@@ -7,7 +7,7 @@
 
 (() => {
   "use strict";
-  const { beber, embeber, entintar, escribirRenglon, mancharTinta, pintarPapel, texturaTinta, cancelarBeber, trazosDeLinea, escribirTrazos } = window.Mano;
+  const { beber, embeber, entintar, escribirRenglon, pintarPapel, texturaTinta, cancelarBeber, trazosDeLinea, escribirTrazos } = window.Mano;
 
   // ---------- configuración ----------
   const TINTA_USUARIO = "#1b2440";
@@ -124,20 +124,10 @@
     return embeber(canvas, (ctx) => {
       const tinta = entintar(ctx.canvas.width, ctx.canvas.height, ctx.getTransform(), (t) => {
         t.textBaseline = "alphabetic";
-        const gotas = [];
         lineas.forEach((l, i) => {
           // Renglones apenas torcidos y letras que no salen iguales: escritura a mano
-          gotas.push(...escribirRenglon(t, l.texto, l.x, l.y, l.fs, fuenteCss, color, l.giro || 0, (l.semilla || 1) + i));
+          escribirRenglon(t, l.texto, l.x, l.y, l.fs, fuenteCss, color, l.giro || 0, (l.semilla || 1) + i);
         });
-        const fsM = lineas[0]?.fs || 40;
-        mancharTinta(t, gotas.slice(0, 2), fsM, color);
-        // De vez en cuando gotea la pluma: una mancha grande al final de un renglón
-        if (lineas.length && Math.random() < 0.25) {
-          const l = lineas[Math.floor(Math.random() * lineas.length)];
-          ctxMedir.font = fuenteCss(l.fs);
-          const fin = l.x + ctxMedir.measureText(l.texto).width;
-          mancharTinta(t, [[fin + l.fs * (0.3 + Math.random() * 0.5), l.y - l.fs * (Math.random() * 0.4)]], fsM, color, 6);
-        }
       });
       texturaTinta(tinta.getContext("2d"), tinta.width, tinta.height);
       ctx.save();

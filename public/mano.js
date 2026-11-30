@@ -274,21 +274,46 @@
     return salida;
   }
 
+  // Busca un punto con tinta dentro de una letra, preferentemente abajo o en
+  // un extremo (donde la pluma se apoya o se detiene). Devuelve [x, y] relativo
+  // al origen de la letra, o null.
+  function puntoDeTinta(letra, fuenteCss, azar) {
+    const tam = Math.ceil(parseFloat(fuenteCss.match(/([\d.]+)px/)[1]) * 2.2);
+    const c = document.createElement("canvas");
+    c.width = c.height = tam;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.font = fuenteCss;
+    g.fillText(letra, tam * 0.3, tam * 0.65);
+    const d = g.getImageData(0, 0, tam, tam).data;
+    const candidatos = [];
+    for (let y = 0; y < tam; y += 2) for (let x = 0; x < tam; x += 2) {
+      if (d[(y * tam + x) * 4 + 3] > 200) candidatos.push([x, y]);
+    }
+    if (!candidatos.length) return null;
+    // Preferir la mitad de abajo o los extremos izquierdo y derecho
+    candidatos.sort((a, b) => (b[1] + Math.abs(b[0] - tam * 0.45) * 0.6) - (a[1] + Math.abs(a[0] - tam * 0.45) * 0.6));
+    const [x, y] = candidatos[Math.floor(azar() * Math.min(candidatos.length, 25))];
+    return [x - tam * 0.3, y - tam * 0.65];
+  }
+
   // Escribe un renglón como a mano: cada letra con su leve desvío de posición,
   // giro y tamaño, y la tinta que se gasta a lo largo de cada palabra (la pluma
-  // se moja al empezar y se va secando). `fuente(px)` devuelve el font CSS.
-  // Devuelve los puntos donde podría caer una gota de tinta.
+  // se moja al empezar y se va secando). Cada tanto una letra sale cargada: más
+  // oscura, un poco más gruesa y con un charquito donde la pluma se detuvo.
   function escribirRenglon(ctx, texto, x, y, fs, fuente, color, giro = 0, semilla = 1) {
     let r = semilla * 9973;
     const azar = () => { r = (r * 1664525 + 1013904223) >>> 0; return r / 4294967296; };
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(giro);
-    ctx.font = fuente(fs);
+    const css = fuente(fs);
+    ctx.font = css;
     ctx.fillStyle = color;
-    const gotas = [];
+    ctx.strokeStyle = color;
+    ctx.lineJoin = "round";
     let tinta = 0.95 + azar() * 0.05;
     let deriva = 0; // la línea de base sube y baja de a poco
+    let desdeUltimaCarga = 0;
     for (let i = 0; i < texto.length; i++) {
       const ch = texto[i];
       // Posición según el texto previo, así se respeta el kerning de la fuente
@@ -303,18 +328,58 @@
       const dy = deriva + (azar() - 0.5) * fs * 0.02;
       const esc = 1 + (azar() - 0.5) * 0.05;
       const rot = (azar() - 0.5) * 0.05;
+      // ¿Esta letra sale cargada? Más probable al empezar una palabra (pluma recién mojada)
+      desdeUltimaCarga++;
+      const inicioPalabra = i === 0 || texto[i - 1] === " ";
+      const cargada = /\p{L}/u.test(ch) && desdeUltimaCarga > 8 && azar() < (inicioPalabra ? 0.09 : 0.045);
       ctx.save();
       ctx.translate(px + dx, dy);
       ctx.rotate(rot);
       ctx.scale(esc, esc);
-      ctx.globalAlpha = Math.max(0.55, tinta);
-      ctx.fillText(ch, 0, 0);
+      if (cargada) {
+        desdeUltimaCarga = 0;
+        ctx.globalAlpha = 1;
+        ctx.fillText(ch, 0, 0);
+        // Un poco más gruesa: el trazo engorda donde hubo más tinta
+        ctx.lineWidth = fs * (0.018 + azar() * 0.015);
+        ctx.strokeText(ch, 0, 0);
+        // El charquito donde se detuvo la pluma
+        const p = puntoDeTinta(ch, css, azar);
+        if (p) charco(ctx, p[0], p[1], fs * (0.035 + azar() * 0.035), azar);
+        tinta = Math.min(1, tinta + 0.08);
+      } else {
+        ctx.globalAlpha = Math.max(0.55, tinta);
+        ctx.fillText(ch, 0, 0);
+      }
       ctx.restore();
       tinta -= 0.035 + azar() * 0.03;
-      if (azar() < 0.035) gotas.push([x + Math.cos(giro) * px, y + Math.sin(giro) * px + (azar() - 0.3) * fs * 0.4]);
     }
     ctx.restore();
-    return gotas;
+  }
+
+  // Charquito de tinta con borde orgánico, pegado al trazo
+  function charco(ctx, x, y, radio, azar) {
+    const ondas = [[3, 0.18], [5, 0.1], [7, 0.06]].map(([f, a]) => [f, a * (0.5 + azar()), azar() * 7]);
+    const estirar = 1 + azar() * 0.5, giro = azar() * Math.PI;
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    const pts = [];
+    for (let k = 0; k < 40; k++) {
+      const ang = (k / 40) * Math.PI * 2;
+      let rr = 1;
+      for (const [f, a, fase] of ondas) rr += a * Math.sin(f * ang + fase);
+      const ex = Math.cos(ang) * radio * rr * estirar, ey = Math.sin(ang) * radio * rr;
+      pts.push([x + ex * Math.cos(giro) - ey * Math.sin(giro), y + ex * Math.sin(giro) + ey * Math.cos(giro)]);
+    }
+    for (let k = 0; k < pts.length; k++) {
+      const p0 = pts[k], p1 = pts[(k + 1) % pts.length];
+      const m = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2];
+      k ? ctx.quadraticCurveTo(p0[0], p0[1], m[0], m[1]) : ctx.moveTo(m[0], m[1]);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   }
 
   // Gotas y salpicaduras de tinta. tamano > 1: mancha grande de pluma que gotea
