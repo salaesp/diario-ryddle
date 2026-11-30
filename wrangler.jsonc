@@ -26,7 +26,7 @@
 
   "vars": {
     // "workers-ai", "anthropic" u "openai" (cualquier API compatible: OpenAI, OpenRouter, Gemini...)
-    "PROVIDER": "workers-ai",
+    "PROVIDER": "openai",
     // Zona horaria para las fechas de los recuerdos
     "TZ": "America/Argentina/Buenos_Aires",
     // "off" apaga la memoria: no guarda nada ni manda historial
@@ -40,9 +40,9 @@
     "ANTHROPIC_BASE_URL": "https://api.anthropic.com",
     // Solo si PROVIDER = "openai"
     "OPENAI_BASE_URL": "https://api.openai.com/v1",
-    "OPENAI_MODEL": "gpt-4o-mini",
+    "OPENAI_MODEL": "gpt-6-luna",
     // "low" para modelos que razonan (Gemini 3.x, serie o); vacío en los demás
-    "OPENAI_REASONING": ""
+    "OPENAI_REASONING": "low"
   }
 
   // Secretos (no van en este archivo):

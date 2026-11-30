@@ -477,9 +477,13 @@ async function* flujoOpenAI(env, sistema, historial, texto, imagen) {
   const cuerpo = {
     model: env.OPENAI_MODEL || "gpt-4o-mini",
     messages: mensajesOpenAI(sistema, historial, texto, imagen),
-    max_tokens: Number(env.OPENAI_MAX_TOKENS || 2000),
     stream: true,
   };
+  // OpenAI pide max_completion_tokens (los modelos que razonan rechazan max_tokens);
+  // otros servicios compatibles siguen usando max_tokens
+  const limite = Number(env.OPENAI_MAX_TOKENS || 2000);
+  if (base.includes("api.openai.com")) cuerpo.max_completion_tokens = limite;
+  else cuerpo.max_tokens = limite;
   if (env.OPENAI_REASONING) cuerpo.reasoning_effort = env.OPENAI_REASONING;
   const res = await fetch(`${base}/chat/completions`, {
     method: "POST",
